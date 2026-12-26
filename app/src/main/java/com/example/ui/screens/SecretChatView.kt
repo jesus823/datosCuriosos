@@ -553,23 +553,14 @@ fun SecretChatView(
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("¿Eliminar ${selectedIds.size} mensaje(s)?") },
-            text = { Text("Se borrarán para ambos participantes.") },
-            confirmButton = {
-                Button(onClick = {
-                    selectedIds.forEach(onDeleteMessage)
-                    selectedIds = emptySet()
-                    confirmDelete = false
-                }) {
-                    Text("Eliminar")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text("Cancelar")
-                }
+        ConfirmDeleteDialog(
+            message = if (selectedIds.size == 1) "¿Deseas eliminar este mensaje?"
+            else "¿Deseas eliminar ${selectedIds.size} mensajes?",
+            onCancel = { confirmDelete = false },
+            onAccept = {
+                selectedIds.forEach(onDeleteMessage)
+                selectedIds = emptySet()
+                confirmDelete = false
             }
         )
     }
