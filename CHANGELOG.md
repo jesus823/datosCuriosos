@@ -1,5 +1,8 @@
 # Historial de versiones — DatoDía
 
+## Versión 1.7 (versionCode 8)
+- El flujo automático de GitHub Actions ahora restaura `app/google-services.json` desde el secreto `GOOGLE_SERVICES_JSON` para generar `default_web_client_id` y compilar sin errores.
+
 ## Versión 1.6 (versionCode 7)
 - Se corrigió el error del flujo automático de GitHub Actions (`Failed to find package 'tools'`): ahora usa el Android SDK preinstalado de `ubuntu-latest` y acepta las licencias sin descargar el paquete obsoleto.
 
