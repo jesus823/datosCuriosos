@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -94,6 +99,7 @@ fun SecretVaultScreen(
     onShowFeedback: (String) -> Unit,
     onSendMessage: (String, CuriousFact) -> Unit,
     onDeleteMessage: (String) -> Unit,
+    onDeleteConversation: (Conversation) -> Unit,
     onUpdatePassphrase: (String) -> Unit,
     onLockAndDisguise: () -> Unit,
     onClearFeedback: () -> Unit
@@ -150,7 +156,7 @@ fun SecretVaultScreen(
                 snackbarHostState = snackbarHostState,
                 onToggleQrCardLocked = onToggleQrCardLocked,
                 onOpenConversation = onOpenConversation,
-                onOpenSelfVault = onOpenSelfVault,
+                onDeleteConversation = onDeleteConversation,
                 onScanQrClick = launchQrScanner,
                 onShowMyQrClick = {
                     if (!isQrCardLocked) {
@@ -183,11 +189,33 @@ private fun VaultConversationList(
     snackbarHostState: SnackbarHostState,
     onToggleQrCardLocked: () -> Unit,
     onOpenConversation: (Conversation) -> Unit,
-    onOpenSelfVault: () -> Unit,
+    onDeleteConversation: (Conversation) -> Unit,
     onScanQrClick: () -> Unit,
     onShowMyQrClick: () -> Unit,
     onLockAndDisguise: () -> Unit
 ) {
+    var chatToDelete by remember { mutableStateOf<Conversation?>(null) }
+    var confirmChatDelete by remember { mutableStateOf(false) }
+    BackHandler(enabled = chatToDelete != null) { chatToDelete = null }
+
+    if (confirmChatDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmChatDelete = false },
+            title = { Text("¿Eliminar chat?") },
+            text = { Text("Se quitará de este teléfono. La otra persona lo conserva.") },
+            confirmButton = {
+                Button(onClick = {
+                    chatToDelete?.let(onDeleteConversation)
+                    chatToDelete = null
+                    confirmChatDelete = false
+                }) { Text("Eliminar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmChatDelete = false }) { Text("Cancelar") }
+            }
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -238,6 +266,15 @@ private fun VaultConversationList(
                                 text = "Cifrado ECDH · AES-256-GCM",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    if (chatToDelete != null) {
+                        IconButton(onClick = { confirmChatDelete = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = "Eliminar chat",
+                                tint = MaterialTheme.colorScheme.error
                             )
                         }
                     }
@@ -435,7 +472,7 @@ private fun VaultConversationList(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "Escanea el QR de la otra persona para conectarte en segundos sin copiar nada, o prueba el cifrado en tu bóveda personal.",
+                                            text = "Escanea el QR de la otra persona para conectarte en segundos sin copiar nada.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             textAlign = TextAlign.Center
@@ -456,22 +493,7 @@ private fun VaultConversationList(
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text("Escanear QR")
                                         }
-                                        OutlinedButton(
-                                            onClick = onOpenSelfVault,
-                                            enabled = !isPairing,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = 48.dp)
-                                                .testTag("open_self_vault_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.NoteAlt,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Abrir bóveda de prueba")
-                                        }
+                                        
                                     }
                                 }
                             }
@@ -480,28 +502,14 @@ private fun VaultConversationList(
                                 ConversationRow(
                                     conversation = conv,
                                     myUid = currentUserId,
-                                    onClick = { onOpenConversation(conv) }
+                                    selected = chatToDelete?.id == conv.id,
+                                    onClick = {
+                                        if (chatToDelete != null) chatToDelete = null else onOpenConversation(conv)
+                                    },
+                                    onLongClick = { chatToDelete = conv }
                                 )
                             }
-                            if (chats.none { it.isSelfVault() }) {
-                                item {
-                                    OutlinedButton(
-                                        onClick = onOpenSelfVault,
-                                        enabled = !isPairing,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 48.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.NoteAlt,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Probar en mi bóveda personal")
-                                    }
-                                }
-                            }
+                            
                         }
                     }
                 }
@@ -518,11 +526,14 @@ private fun VaultConversationList(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ConversationRow(
     conversation: Conversation,
     myUid: String,
-    onClick: () -> Unit
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
     val coverFact = CuriousFactsCatalog.factById(conversation.lastCoverFactId)
     val peerName = conversation.otherName(myUid)
@@ -534,10 +545,10 @@ private fun ConversationRow(
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .testTag("conversation_row_${conversation.id}")
     ) {
         Row(
