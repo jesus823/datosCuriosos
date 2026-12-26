@@ -11,6 +11,18 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.drawscope.rotate
 import android.Manifest
 import android.os.Build
 import android.os.SystemClock
@@ -305,159 +317,203 @@ private fun TodayFeedContent(
     }
     val filteredFacts = source.filter { it.id != featuredFact.id }
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .widthIn(max = 680.dp),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+            .widthIn(max = 680.dp)
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(
-                        text = "DatoDía",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "Curiosidades para leer en un minuto",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(
-                    onClick = onOpenConfig,
-                    modifier = Modifier.testTag("header_menu_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Menu,
-                        contentDescription = "Menú",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-            }
+        AnimatedVisibility(
+            visible = hasNewCoverBanner,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            NewFactAlertCard(
+                category = featuredFact.category,
+                onOpen = { onOpenDetail(featuredFact) },
+                onDismiss = onDismissBanner
+            )
         }
 
-        item {
-            AnimatedVisibility(
-                visible = hasNewCoverBanner,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenDetail(featuredFact) }
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .widthIn(max = 680.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Column {
+                        Text(
+                            text = "DatoDía",
+                            style = MaterialTheme.typography.displaySmall,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "Curiosidades para leer en un minuto",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = onOpenConfig,
+                        modifier = Modifier.testTag("header_menu_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(20.dp)
+                            imageVector = Icons.Rounded.Menu,
+                            contentDescription = "Menú",
+                            tint = MaterialTheme.colorScheme.onBackground
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Recibiste un dato curioso",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                            Text(
-                                text = "Recomendación destacada de ${featuredFact.category}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
-                            )
-                        }
-                        IconButton(onClick = onDismissBanner) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Ocultar aviso",
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
                     }
                 }
             }
-        }
 
-        item {
-            FeaturedFactHeroCard(
-                fact = featuredFact,
-                liked = featuredFact.id in likedFactIds,
-                onOpenDetail = { onOpenDetail(featuredFact) },
-                onToggleLike = { onToggleLike(featuredFact.id) },
-                onSecretUnlock = onSecretUnlock,
-                onQuickBusyReply = onQuickBusyReply,
-                            quickReplyStatus = quickReplyStatus
-            )
-        }
+            item {
+                FeaturedFactHeroCard(
+                    fact = featuredFact,
+                    liked = featuredFact.id in likedFactIds,
+                    onOpenDetail = { onOpenDetail(featuredFact) },
+                    onToggleLike = { onToggleLike(featuredFact.id) },
+                    onSecretUnlock = onSecretUnlock,
+                    onQuickBusyReply = onQuickBusyReply,
+                                quickReplyStatus = quickReplyStatus
+                )
+            }
 
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CuriousFactsCatalog.categories.forEach { category ->
-                    val selected = category == selectedCategory
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSelectCategory(category) },
-                        label = { Text(category) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier.testTag("category_chip_${category.lowercase()}")
-                    )
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CuriousFactsCatalog.categories.forEach { category ->
+                        val selected = category == selectedCategory
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectCategory(category) },
+                            label = { Text(category) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier.testTag("category_chip_${category.lowercase()}")
+                        )
+                    }
                 }
             }
-        }
 
-        item {
-            Text(
-                text = "Más curiosidades",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-        }
-
-        items(filteredFacts, key = { it.id }) { fact ->
-            CompactFactCard(
-                fact = fact,
-                liked = fact.id in likedFactIds,
-                onOpenDetail = { onOpenDetail(fact) },
-                onToggleLike = { onToggleLike(fact.id) },
-                onSecretUnlock = onSecretUnlock
-            )
-        }
-
-        item {
-            LaunchedEffect(feed.size) {
-                if (feed.isNotEmpty()) page++
+            item {
+                Text(
+                    text = "Más curiosidades",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
             }
-            Text(
-                text = when {
-                    offline -> "Sin conexión: mostrando datos guardados"
-                    else -> "Cargando más curiosidades…"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 16.dp)
+
+            items(filteredFacts, key = { it.id }) { fact ->
+                CompactFactCard(
+                    fact = fact,
+                    liked = fact.id in likedFactIds,
+                    onOpenDetail = { onOpenDetail(fact) },
+                    onToggleLike = { onToggleLike(fact.id) },
+                    onSecretUnlock = onSecretUnlock
+                )
+            }
+
+            item {
+                LaunchedEffect(feed.size) {
+                    if (feed.isNotEmpty()) page++
+                }
+                Text(
+                    text = when {
+                        offline -> "Sin conexión: mostrando datos guardados"
+                        else -> "Cargando más curiosidades…"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewFactAlertCard(category: String, onOpen: () -> Unit, onDismiss: () -> Unit) {
+    val motion = rememberInfiniteTransition(label = "alerta")
+    val angle by motion.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
+        label = "giro"
+    )
+    val pulse by motion.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.15f,
+        animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
+        label = "pulso"
+    )
+    val colors = listOf(
+        Color(0xFFFF1744), Color(0xFFFF9100), Color(0xFFFFEA00),
+        Color(0xFF00E5FF), Color(0xFFD500F9), Color(0xFFFF1744)
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .drawBehind {
+                rotate(angle) {
+                    drawCircle(brush = Brush.sweepGradient(colors), radius = size.maxDimension)
+                }
+            }
+            .padding(4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF17132B))
+            .clickable(onClick = onOpen)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.NotificationsActive,
+                contentDescription = null,
+                tint = Color(0xFFFFEA00),
+                modifier = Modifier
+                    .size(30.dp)
+                    .scale(pulse)
+                    .rotate((pulse - 1f) * 100f)
             )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "¡Recibiste un dato curioso!",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Text(
+                    text = "Recomendación destacada de $category",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFD1C4E9)
+                )
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Ocultar aviso",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }
