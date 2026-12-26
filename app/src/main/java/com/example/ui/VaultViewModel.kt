@@ -1,5 +1,6 @@
 package com.example.ui
 
+import kotlinx.coroutines.flow.combine
 import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -101,8 +102,27 @@ class VaultViewModel(
     val isQrCardLocked: StateFlow<Boolean> = cryptoManager.qrCardLockedFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), false)
 
+    // Chats eliminados en este teléfono: id -> fecha del último mensaje al eliminar
+    private val hiddenPrefs = appContext.getSharedPreferences("hidden_chats_$currentUserId", Context.MODE_PRIVATE)
+    private val _hiddenChats = MutableStateFlow(
+        hiddenPrefs.all.mapValues { (it.value as? Long) ?: 0L }
+    )
+
+    fun deleteConversation(conversation: Conversation) {
+        val cutoff = conversation.lastMessageAt?.toDate()?.time ?: System.currentTimeMillis()
+        hiddenPrefs.edit().putLong(conversation.id, cutoff).apply()
+        _hiddenChats.value = _hiddenChats.value + (conversation.id to cutoff)
+    }
+
     val conversationsState: StateFlow<UiState<List<Conversation>>> =
         repository.observeConversations(currentUserId)
+            .combine(_hiddenChats) { chats, hidden ->
+                chats.filter { chat ->
+                    val cutoff = hidden[chat.id]
+                    !chat.isSelfVault() &&
+                        (cutoff == null || (chat.lastMessageAt?.toDate()?.time ?: 0L) > cutoff)
+                }
+            }
             .map<List<Conversation>, UiState<List<Conversation>>> { conversations ->
                 handleIncomingCoverSignals(conversations)
                 UiState.Success(conversations)
@@ -364,7 +384,9 @@ class VaultViewModel(
             repository.markConversationRead(conversation)
 
             repository.observeMessages(conversation.id, currentUserId)
-                .map { rawList ->
+                .map { allMessages ->
+                    val cutoff = _hiddenChats.value[conversation.id] ?: 0L
+                    val rawList = allMessages.filter { (it.createdAt?.toDate()?.time ?: Long.MAX_VALUE) > cutoff }
                     val secretKey = buildSecretKey(conversation, savedPass)
                     rawList.map { msg -> decryptOne(msg, secretKey) }
                 }
@@ -464,6 +486,8 @@ class VaultViewModel(
 
     fun sendQuickBusyReply(reset: Boolean) {
         if (reset) {
+            // Solo se puede reiniciar cuando ya fue leído
+            if (_quickReplyStatus.value != QuickReplyStatus.READ) return
             // Mantener presionado: volver a gris
             quickReplyJob?.cancel()
             _quickReplyStatus.value = QuickReplyStatus.IDLE
