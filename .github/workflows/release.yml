@@ -76,7 +76,7 @@ jobs:
           else
             gradle :app:assembleDebug --no-daemon
           fi
-          cp app/build/outputs/apk/debug/app-debug.apk "DatoDia-${{ steps.version.outputs.tag }}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "DatoDia.apk"
 
       - name: Publicar GitHub Release automáticamente
         uses: softprops/action-gh-release@v2
@@ -85,4 +85,4 @@ jobs:
           name: "DatoDía ${{ steps.version.outputs.tag }}"
           generate_release_notes: true
           make_latest: "true"
-          files: "DatoDia-${{ steps.version.outputs.tag }}.apk"
+          files: "DatoDia.apk"

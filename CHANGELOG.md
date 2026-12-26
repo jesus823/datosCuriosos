@@ -1,5 +1,9 @@
 # Historial de versiones — DatoDía
 
+## Versión 1.8 (versionCode 9)
+- El APK publicado en cada Release ahora usa siempre el nombre fijo `DatoDia.apk` (en lugar de `DatoDia-vX.X.apk`) para evitar acumular archivos con distintos nombres en *Descargas*.
+- Se añadió un aviso breve bajo el botón de descarga recordando que puedes borrar `DatoDia.apk` apenas se instale.
+
 ## Versión 1.7 (versionCode 8)
 - El flujo automático de GitHub Actions ahora restaura `app/google-services.json` desde el secreto `GOOGLE_SERVICES_JSON` para generar `default_web_client_id` y compilar sin errores.
 

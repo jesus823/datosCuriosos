@@ -156,6 +156,11 @@ fun AppUpdateCard(
                                     else "Abrir descarga"
                                 )
                             }
+                            Text(
+                                text = "Puedes borrar DatoDia.apk de Descargas apenas se instale.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                            )
                         }
                     }
                 }
