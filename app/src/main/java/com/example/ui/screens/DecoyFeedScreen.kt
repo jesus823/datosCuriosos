@@ -925,6 +925,8 @@ private fun ProfileContent(
             )
         }
 
+        item { Spacer(modifier = Modifier.height(120.dp)) }
+
         item {
             var confirmSignOut by remember { mutableStateOf(false) }
             if (confirmSignOut) {
@@ -956,15 +958,21 @@ private fun ProfileContent(
                                 onSignOut()
                             },
                             colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
+                                containerColor = Color(0xFF1565C0),
+                                contentColor = Color.White
                             )
                         ) {
                             Text("Aceptar")
                         }
                     },
                     dismissButton = {
-                        OutlinedButton(onClick = { confirmSignOut = false }) {
+                        androidx.compose.material3.Button(
+                            onClick = { confirmSignOut = false },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFD32F2F),
+                                contentColor = Color.White
+                            )
+                        ) {
                             Text("Cancelar")
                         }
                     }
