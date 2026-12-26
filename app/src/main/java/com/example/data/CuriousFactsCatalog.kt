@@ -143,8 +143,13 @@ object CuriousFactsCatalog {
     fun factById(id: String?): CuriousFact =
         allFacts.firstOrNull { it.id == id } ?: allFacts.first()
 
+    // Baraja: no repite ningún dato hasta haberlos mostrado todos
+    private val pendingFacts = ArrayDeque<CuriousFact>()
+
+    @Synchronized
     fun randomFact(excludingId: String? = null): CuriousFact {
-        val pool = allFacts.filter { it.id != excludingId }
-        return if (pool.isEmpty()) allFacts.first() else pool.random()
+        if (pendingFacts.isEmpty()) pendingFacts.addAll(allFacts.shuffled())
+        val index = pendingFacts.indexOfFirst { it.id != excludingId }
+        return pendingFacts.removeAt(if (index >= 0) index else 0)
     }
 }
