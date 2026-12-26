@@ -1,11 +1,23 @@
 package com.example.ui.screens
 
 import java.io.File
+import android.graphics.ImageDecoder
+import android.os.Build
+import com.example.MainActivity
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.ui.VaultViewModel
 import com.example.ui.Attachment
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.core.content.FileProvider
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -169,20 +181,11 @@ fun SecretChatView(
         }
     }
 
-    preview?.let { image ->
-        val bitmap = remember(image) {
-            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(image.path, size)
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = maxOf(1, maxOf(size.outWidth, size.outHeight) / 1600)
-            }
-            BitmapFactory.decodeFile(image.path, options)?.asImageBitmap()
-        }
-        Dialog(onDismissRequest = { preview = null }) {
-            if (bitmap != null) {
-                Image(bitmap, contentDescription = "Foto", modifier = Modifier.fillMaxWidth().clickable { preview = null })
-            }
-        }
+    // Avisa a la actividad que hay un menú o diálogo propio abierto
+    val popupOpen = attachMenu || showPassphraseDialog || confirmDelete
+    SideEffect { (context as? MainActivity)?.ownPopupOpen = popupOpen }
+    DisposableEffect(Unit) {
+        onDispose { (context as? MainActivity)?.ownPopupOpen = false }
     }
 
     val listState = rememberLazyListState()
@@ -198,7 +201,13 @@ fun SecretChatView(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            // El aviso queda por encima de la caja de texto y de los botones del teléfono
+            SnackbarHost(
+                snackbarHostState,
+                modifier = Modifier.navigationBarsPadding().imePadding().padding(bottom = 76.dp)
+            )
+        },
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         Column(
@@ -413,7 +422,8 @@ fun SecretChatView(
                                         if (selectedIds.isNotEmpty()) toggle()
                                         else Attachment.parse(msg.plaintext)?.let { open(it) }
                                     },
-                                    onLongPress = toggle
+                                    onLongPress = toggle,
+                                    loadImage = { file, ready -> vm.openFile(file, ready) }
                                 )
                             }
                         }
@@ -520,6 +530,24 @@ fun SecretChatView(
         }
     }
 
+    preview?.let { image ->
+        val full by produceState<ImageBitmap?>(null, image) {
+            value = withContext(Dispatchers.IO) { decodeImage(image, 2000) }
+        }
+        BackHandler { preview = null }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .clickable { preview = null },
+            contentAlignment = Alignment.Center
+        ) {
+            full?.let {
+                Image(it, contentDescription = "Foto", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+
     if (showPassphraseDialog) {
         var passInput by remember(customPassphrase) { mutableStateOf(customPassphrase) }
         AlertDialog(
@@ -571,6 +599,23 @@ fun SecretChatView(
     }
 }
 
+/** Abre la foto reducida y, desde Android 9, con la orientación correcta. */
+private fun decodeImage(file: File, maxSide: Int): ImageBitmap? = runCatching {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+            val largest = maxOf(info.size.width, info.size.height)
+            decoder.setTargetSampleSize(maxOf(1, largest / maxSide))
+        }.asImageBitmap()
+    } else {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, size)
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = maxOf(1, maxOf(size.outWidth, size.outHeight) / maxSide)
+        }
+        BitmapFactory.decodeFile(file.path, options)?.asImageBitmap()
+    }
+}.getOrNull()
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatBubble(
@@ -578,8 +623,21 @@ private fun ChatBubble(
     isMine: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    loadImage: (Attachment, (File) -> Unit) -> Unit
 ) {
+    val attachment = remember(message.plaintext) { Attachment.parse(message.plaintext) }
+    val isImage = attachment?.mime?.startsWith("image/") == true
+    var bitmap by remember(message.id) { mutableStateOf<ImageBitmap?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(message.id) {
+        if (attachment != null && isImage) {
+            loadImage(attachment) { local ->
+                scope.launch { bitmap = withContext(Dispatchers.IO) { decodeImage(local, 800) } }
+            }
+        }
+    }
+
     val timeLabel = remember(message.createdAt) {
         val millis = message.createdAt?.toDate()?.time
         if (millis != null) SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis)) else ""
@@ -608,11 +666,33 @@ private fun ChatBubble(
                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
-                    text = Attachment.parse(message.plaintext)?.let { "📎 ${it.name}\nToca para abrir" } ?: message.plaintext,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color(0xFFEFF4F1)
-                )
+                if (isImage) {
+                    // Tamaño fijo para que la lista no salte mientras carga la foto
+                    Box(
+                        modifier = Modifier
+                            .size(240.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val loaded = bitmap
+                        if (loaded != null) {
+                            Image(
+                                loaded,
+                                contentDescription = "Foto",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            CircularProgressIndicator(color = Color(0xFFEFF4F1))
+                        }
+                    }
+                } else {
+                    Text(
+                        text = attachment?.let { "📎 ${it.name}\nToca para abrir" } ?: message.plaintext,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color(0xFFEFF4F1)
+                    )
+                }
                 Row(
                     modifier = Modifier.align(Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
