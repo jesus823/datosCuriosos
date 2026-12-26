@@ -215,6 +215,7 @@ private fun AuthenticatedHost(
                 onShowFeedback = viewModel::showFeedback,
                 onSendMessage = viewModel::sendSecretMessage,
                 onDeleteMessage = viewModel::deleteMessage,
+                onDeleteConversation = viewModel::deleteConversation,
                 onUpdatePassphrase = viewModel::updateCustomPassphrase,
                 onLockAndDisguise = viewModel::lockAndDisguise,
                 onClearFeedback = viewModel::clearFeedback
