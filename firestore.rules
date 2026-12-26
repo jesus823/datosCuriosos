@@ -191,6 +191,20 @@ service cloud.firestore {
                        isValidId(convId) &&
                        (request.auth.uid in existing().memberUids);
 
+      // --- Archivos cifrados en pedazos ---
+      match /files/{fileId}/chunks/{chunkId} {
+        allow get: if isSignedIn() &&
+                      request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.memberUids;
+        allow create: if isSignedIn() &&
+                         isValidId(fileId) && isValidId(chunkId) &&
+                         request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.memberUids &&
+                         incoming().keys().hasOnly(['ownerId', 'data', 'iv']) &&
+                         incoming().ownerId == request.auth.uid &&
+                         incoming().data is string && incoming().data.size() <= 900000 &&
+                         incoming().iv is string && incoming().iv.size() <= 64;
+        allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+      }
+
       // --- 4. Encrypted Messages Subcollection (denormalized memberUids) ---
       match /messages/{messageId} {
         allow get: if isSignedIn() &&
