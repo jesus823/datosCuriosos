@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -16,7 +18,10 @@ import com.example.R
 import com.example.data.CuriousFact
 
 object DecoyNotificationHelper {
-    const val CHANNEL_ID = "datodia_daily_curiosities"
+    // Canal nuevo: Android no deja cambiar sonido ni vibración de un canal ya creado
+    const val CHANNEL_ID = "datodia_alertas"
+    private const val OLD_CHANNEL_ID = "datodia_daily_curiosities"
+    private val VIBRATION = longArrayOf(0, 400, 200, 400)
     const val EXTRA_FACT_ID = "extra_cover_fact_id"
     private const val NOTIFICATION_BASE_ID = 4100
 
@@ -25,11 +30,20 @@ object DecoyNotificationHelper {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 context.getString(R.string.notification_channel_name),
-                NotificationManager.IMPORTANCE_DEFAULT
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = context.getString(R.string.notification_channel_desc)
+                enableVibration(true)
+                vibrationPattern = VIBRATION
+                setSound(
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .build()
+                )
             }
             val manager = context.getSystemService(NotificationManager::class.java)
+            manager?.deleteNotificationChannel(OLD_CHANNEL_ID)
             manager?.createNotificationChannel(channel)
         }
     }
@@ -68,7 +82,9 @@ object DecoyNotificationHelper {
                 NotificationCompat.BigTextStyle()
                     .bigText("${fact.title}\n${fact.summary}")
             )
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_SOUND)
+            .setVibrate(VIBRATION)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
