@@ -1,11 +1,10 @@
 package com.example.ui.screens
 
+import android.os.SystemClock
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,14 +57,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,14 +81,18 @@ import com.example.data.UiState
 import com.example.ui.theme.VaultBubbleIncoming
 import com.example.ui.theme.VaultBubbleOutgoing
 import com.example.ui.theme.VaultReadBlue
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class AhoraRespondoStatus { GRAY, YELLOW, BLUE }
+private enum class AhoraRespondoStatus {
+    GRAY,
+    YELLOW,
+    BLUE
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -106,11 +114,20 @@ fun SecretChatView(
     var showPassphraseDialog by remember { mutableStateOf(false) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
-    var ahoraRespondoStatus by remember { mutableStateOf(AhoraRespondoStatus.GRAY) }
-    var ahoraRespondoIgnoredIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val messages = (messagesState as? UiState.Success)?.data.orEmpty()
+
+    var ahoraRespondoStatus by remember(currentUserId, conversation.id) {
+        mutableStateOf(AhoraRespondoStatus.GRAY)
+    }
+    var ahoraRespondoIgnoredIds by remember(currentUserId, conversation.id) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    var ahoraRespondoMessageId by remember(currentUserId, conversation.id) {
+        mutableStateOf<String?>(null)
+    }
 
     val listState = rememberLazyListState()
-    val messageCount = (messagesState as? UiState.Success)?.data?.size ?: 0
+    val messageCount = messages.size
 
     LaunchedEffect(messageCount) {
         if (messageCount > 0) {
@@ -118,16 +135,31 @@ fun SecretChatView(
         }
     }
 
-    // Pasa a AZUL cuando la otra persona ya leyó el mensaje nuevo "ahora respondo"
-    LaunchedEffect(messagesState, ahoraRespondoStatus) {
-        if (ahoraRespondoStatus == AhoraRespondoStatus.YELLOW) {
-            val list = (messagesState as? UiState.Success)?.data.orEmpty()
-            val newAhora = list.lastOrNull {
+    LaunchedEffect(
+        ahoraRespondoStatus,
+        ahoraRespondoMessageId,
+        ahoraRespondoIgnoredIds,
+        messages,
+        currentUserId
+    ) {
+        if (ahoraRespondoStatus != AhoraRespondoStatus.YELLOW) {
+            return@LaunchedEffect
+        }
+
+        val trackedId = ahoraRespondoMessageId
+        val message = if (trackedId != null) {
+            messages.firstOrNull { it.id == trackedId }
+        } else {
+            messages.lastOrNull {
                 it.senderUid == currentUserId &&
                     it.plaintext == "ahora respondo" &&
                     it.id !in ahoraRespondoIgnoredIds
             }
-            if (newAhora?.readByPeer == true) {
+        }
+
+        if (message != null) {
+            ahoraRespondoMessageId = message.id
+            if (message.readByPeer) {
                 ahoraRespondoStatus = AhoraRespondoStatus.BLUE
             }
         }
@@ -272,7 +304,6 @@ fun SecretChatView(
                     }
 
                     is UiState.Success -> {
-                        val messages = messagesState.data
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
@@ -403,22 +434,20 @@ fun SecretChatView(
                                 .testTag("secret_message_input")
                         )
 
-                        // ICONO AHORA RESPONDO (con combinedClickable + 3s hold)
                         AhoraRespondoIcon(
                             status = ahoraRespondoStatus,
                             onDoubleTap = {
-                                ahoraRespondoIgnoredIds =
-                                    (messagesState as? UiState.Success)?.data
-                                        ?.map { it.id }
-                                        ?.toSet()
-                                        ?: emptySet()
+                                ahoraRespondoIgnoredIds = messages.mapTo(mutableSetOf()) { it.id }
+                                ahoraRespondoMessageId = null
+                                ahoraRespondoStatus = AhoraRespondoStatus.YELLOW
                                 onSendMessage("ahora respondo", selectedCoverFact)
                                 selectedCoverFact =
                                     CuriousFactsCatalog.randomFact(selectedCoverFact.id)
-                                ahoraRespondoStatus = AhoraRespondoStatus.YELLOW
                             },
                             onHoldReset = {
                                 ahoraRespondoStatus = AhoraRespondoStatus.GRAY
+                                ahoraRespondoMessageId = null
+                                ahoraRespondoIgnoredIds = emptySet()
                             }
                         )
 
@@ -514,34 +543,15 @@ fun SecretChatView(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AhoraRespondoIcon(
     status: AhoraRespondoStatus,
     onDoubleTap: () -> Unit,
     onHoldReset: () -> Unit
 ) {
-    val scope = rememberCoroutineScope()
-    val interactionSource = remember { MutableInteractionSource() }
-    var holdJob by remember { mutableStateOf<Job?>(null) }
-
-    LaunchedEffect(interactionSource) {
-        interactionSource.interactions.collect { interaction ->
-            when (interaction) {
-                is PressInteraction.Press -> {
-                    holdJob?.cancel()
-                    holdJob = scope.launch {
-                        delay(3000)
-                        onHoldReset()
-                    }
-                }
-                is PressInteraction.Release, is PressInteraction.Cancel -> {
-                    holdJob?.cancel()
-                    holdJob = null
-                }
-            }
-        }
-    }
+    val latestDoubleTap by rememberUpdatedState(onDoubleTap)
+    val latestHoldReset by rememberUpdatedState(onHoldReset)
+    val configuration = LocalViewConfiguration.current
 
     val tint = when (status) {
         AhoraRespondoStatus.GRAY -> Color(0xFF9E9E9E)
@@ -549,16 +559,76 @@ private fun AhoraRespondoIcon(
         AhoraRespondoStatus.BLUE -> Color(0xFF2196F3)
     }
 
+    val description = when (status) {
+        AhoraRespondoStatus.GRAY -> "Sin activar"
+        AhoraRespondoStatus.YELLOW -> "Esperando lectura"
+        AhoraRespondoStatus.BLUE -> "Mensaje leído"
+    }
+
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .testTag("ahora_respondo_icon")
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = { },
-                onDoubleClick = { onDoubleTap() }
-            ),
+            .semantics {
+                stateDescription = description
+                customActions = listOf(
+                    CustomAccessibilityAction(
+                        label = "Enviar ahora respondo"
+                    ) {
+                        latestDoubleTap()
+                        true
+                    },
+                    CustomAccessibilityAction(
+                        label = "Restablecer indicador"
+                    ) {
+                        latestHoldReset()
+                        true
+                    }
+                )
+            }
+            .pointerInput(configuration) {
+                var lastTapTime: Long? = null
+                var pressStartTime = 0L
+                var holdTriggered = false
+
+                detectTapGestures(
+                    onPress = {
+                        pressStartTime = SystemClock.uptimeMillis()
+                        holdTriggered = false
+                        coroutineScope {
+                            val holdJob = launch {
+                                delay(3000L)
+                                holdTriggered = true
+                                lastTapTime = null
+                                latestHoldReset()
+                            }
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                holdJob.cancel()
+                            }
+                        }
+                    },
+                    onTap = {
+                        val now = SystemClock.uptimeMillis()
+                        val pressDuration = now - pressStartTime
+                        if (holdTriggered || pressDuration >= configuration.longPressTimeoutMillis) {
+                            lastTapTime = null
+                        } else {
+                            val previousTap = lastTapTime
+                            if (
+                                previousTap != null &&
+                                now - previousTap <= configuration.doubleTapTimeoutMillis
+                            ) {
+                                lastTapTime = null
+                                latestDoubleTap()
+                            } else {
+                                lastTapTime = now
+                            }
+                        }
+                    }
+                )
+            },
         contentAlignment = Alignment.Center
     ) {
         Icon(
