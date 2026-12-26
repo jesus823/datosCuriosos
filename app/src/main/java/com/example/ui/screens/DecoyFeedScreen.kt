@@ -53,7 +53,6 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -248,8 +247,7 @@ fun DecoyFeedScreen(
                             onOpenDetail = onOpenFactDetail,
                             onToggleLike = onToggleLike,
                             onDismissBanner = onDismissBanner,
-                            onSecretUnlock = onSecretUnlock,
-                            onShareFact = { fact -> shareFactText(context, fact) }
+                            onSecretUnlock = onSecretUnlock
                         )
 
                         else -> ProfileContent(
@@ -300,7 +298,6 @@ fun DecoyFeedScreen(
                 fact = selectedFactDetail,
                 liked = selectedFactDetail.id in likedFactIds,
                 onToggleLike = { onToggleLike(selectedFactDetail.id) },
-                onShare = { shareFactText(context, selectedFactDetail) },
                 onSecretUnlock = {
                     onCloseFactDetail()
                     onSecretUnlock()
@@ -321,8 +318,7 @@ private fun TodayFeedContent(
     onOpenDetail: (CuriousFact) -> Unit,
     onToggleLike: (String) -> Unit,
     onDismissBanner: () -> Unit,
-    onSecretUnlock: () -> Unit,
-    onShareFact: (CuriousFact) -> Unit
+    onSecretUnlock: () -> Unit
 ) {
     val filteredFacts = remember(selectedCategory, featuredFact.id) {
         CuriousFactsCatalog.allFacts.filter {
@@ -423,7 +419,6 @@ private fun TodayFeedContent(
                 liked = featuredFact.id in likedFactIds,
                 onOpenDetail = { onOpenDetail(featuredFact) },
                 onToggleLike = { onToggleLike(featuredFact.id) },
-                onShare = { onShareFact(featuredFact) },
                 onSecretUnlock = onSecretUnlock
             )
         }
@@ -479,7 +474,6 @@ private fun FeaturedFactHeroCard(
     liked: Boolean,
     onOpenDetail: () -> Unit,
     onToggleLike: () -> Unit,
-    onShare: () -> Unit,
     onSecretUnlock: () -> Unit
 ) {
     val previewPainter = if (LocalInspectionMode.current) painterResource(fact.imageRes) else null
@@ -591,16 +585,6 @@ private fun FeaturedFactHeroCard(
                         onSecretHoldCompleted = onSecretUnlock,
                         tagName = "hero_secret_thumb_button"
                     )
-                    IconButton(
-                        onClick = onShare,
-                        modifier = Modifier.testTag("hero_share_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = "Compartir dato curioso",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
             }
         }
@@ -994,7 +978,6 @@ private fun FactDetailSheet(
     fact: CuriousFact,
     liked: Boolean,
     onToggleLike: () -> Unit,
-    onShare: () -> Unit,
     onSecretUnlock: () -> Unit
 ) {
     val previewPainter = if (LocalInspectionMode.current) painterResource(fact.imageRes) else null
@@ -1046,21 +1029,6 @@ private fun FactDetailSheet(
                 onSecretHoldCompleted = onSecretUnlock,
                 tagName = "detail_secret_thumb_button"
             )
-            IconButton(onClick = onShare) {
-                Icon(
-                    imageVector = Icons.Rounded.Share,
-                    contentDescription = "Compartir",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
     }
-}
-
-private fun shareFactText(context: Context, fact: CuriousFact) {
-    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, "¿Sabías qué? ${fact.title}\n\n${fact.summary} — DatoDía")
-    }
-    context.startActivity(Intent.createChooser(shareIntent, "Compartir dato curioso"))
 }

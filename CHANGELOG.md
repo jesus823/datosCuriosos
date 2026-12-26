@@ -1,5 +1,8 @@
 # Historial de versiones — DatoDía
 
+## Versión 1.11 (versionCode 12)
+- Se eliminó el botón/ícono de compartir en redes tanto en la tarjeta principal como en la vista de detalle de cada dato curioso.
+
 ## Versión 1.10 (versionCode 11)
 - Actualizador ajustado exactamente a la especificación completa:
   - Archivos fijos `cacheDir/updates/update.apk.part` → `update.apk` (cero acumulación en *Descargas*).
