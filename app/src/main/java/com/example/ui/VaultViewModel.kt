@@ -118,6 +118,7 @@ class VaultViewModel(
     private fun clearPending(conversationId: String) {
         pendingPrefs.edit().remove(conversationId).apply()
         refreshBanner()
+        if (pendingPrefs.all.isEmpty()) DecoyNotificationHelper.cancelReminder(appContext)
     }
 
     fun deleteConversation(conversation: Conversation) {
@@ -215,6 +216,7 @@ class VaultViewModel(
             .filter { it.id != _activeConversation.value?.id }
             .forEach { pendingPrefs.edit().putBoolean(it.id, true).apply() }
         refreshBanner()
+        if (pendingPrefs.all.isNotEmpty()) DecoyNotificationHelper.scheduleReminder(appContext)
 
         val latestIncoming = conversations
             .filter { it.hasUnreadCover && (it.lastSenderUid != currentUserId || it.isSelfVault()) }
