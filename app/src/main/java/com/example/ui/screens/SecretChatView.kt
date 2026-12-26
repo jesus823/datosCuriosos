@@ -299,17 +299,6 @@ fun SecretChatView(
                         }
                     }
                     IconButton(
-                        onClick = { showPassphraseDialog = true },
-                        modifier = Modifier.testTag("chat_key_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Key,
-                            contentDescription = "Clave compartida adicional",
-                            tint = if (customPassphrase.isNotBlank()) MaterialTheme.colorScheme.tertiary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(
                         onClick = onLockAndDisguise,
                         modifier = Modifier.testTag("chat_disguise_button")
                     ) {
