@@ -1,5 +1,9 @@
 # Historial de versiones — DatoDía
 
+## Versión 1.4 (versionCode 5)
+- Se agregó verificación alternativa contra la rama `main` de GitHub cuando aún no existe un Release publicado, evitando el mensaje confuso de «repositorio privado».
+- Se añadió flujo automático de **GitHub Actions** (`.github/workflows/release.yml`) para compilar y publicar cada Release automáticamente al subir cambios al repositorio.
+
 ## Versión 1.3 (versionCode 4)
 - Se eliminó la pestaña *Colección* y los botones de marcador/guardados para dejar la interfaz más limpia y directa (*Hoy* y *Perfil*).
 

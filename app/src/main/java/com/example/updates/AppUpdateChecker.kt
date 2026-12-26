@@ -59,9 +59,7 @@ object AppUpdateChecker {
                     parseReleaseJson(body, currentVersionName)
                 }
                 HttpURLConnection.HTTP_NOT_FOUND -> {
-                    UpdateCheckResult.Error(
-                        "No hay versiones publicadas en GitHub Releases todavía (o el repositorio es privado)."
-                    )
+                    checkMainBranchVersion(parts[0], parts[1], currentVersionName)
                 }
                 403, 429 -> {
                     UpdateCheckResult.Error(
@@ -74,6 +72,62 @@ object AppUpdateChecker {
             }
         } catch (_: Exception) {
             UpdateCheckResult.Error("No pudimos conectar con GitHub. Revisa tu conexión a internet.")
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun checkMainBranchVersion(
+        owner: String,
+        repo: String,
+        currentVersionName: String
+    ): UpdateCheckResult {
+        val rawUrl = "https://raw.githubusercontent.com/$owner/$repo/main/app/build.gradle.kts"
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "DatoDia-Android/$currentVersionName")
+            }
+            if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                val gradleContent = readBoundedUtf8(connection)
+                val remoteRaw = Regex("""versionName\s*=\s*"([^"]+)"""")
+                    .find(gradleContent)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.trim()
+                val remoteVersion = normalizeVersion(remoteRaw.orEmpty())
+                val localVersion = normalizeVersion(currentVersionName)
+                if (remoteVersion.isBlank()) {
+                    UpdateCheckResult.Error(
+                        "Aún no hay un APK publicado en GitHub Releases."
+                    )
+                } else if (isRemoteNewer(remoteVersion, localVersion)) {
+                    UpdateCheckResult.UpdateAvailable(
+                        currentVersion = localVersion,
+                        remoteVersion = remoteVersion,
+                        releaseNotes = "Hay una nueva versión ($remoteVersion) en GitHub. Abre Releases para ver o descargar el APK cuando termine de compilarse.",
+                        releaseUrl = "https://github.com/$owner/$repo/releases",
+                        apkDownloadUrl = null
+                    )
+                } else {
+                    UpdateCheckResult.UpToDate(
+                        currentVersion = localVersion,
+                        remoteVersion = remoteVersion
+                    )
+                }
+            } else {
+                UpdateCheckResult.Error(
+                    "Aún no hay versiones publicadas en GitHub Releases."
+                )
+            }
+        } catch (_: Exception) {
+            UpdateCheckResult.Error(
+                "Aún no hay versiones publicadas en GitHub Releases."
+            )
         } finally {
             connection?.disconnect()
         }
