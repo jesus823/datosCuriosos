@@ -165,6 +165,7 @@ private fun AuthenticatedHost(
     val customPassphrase by viewModel.activeCustomPassphrase.collectAsStateWithLifecycle()
     val isPairing by viewModel.isPairing.collectAsStateWithLifecycle()
     val isQrCardLocked by viewModel.isQrCardLocked.collectAsStateWithLifecycle()
+    val quickReplyStatus by viewModel.quickReplyStatus.collectAsStateWithLifecycle()
 
     LaunchedEffect(incomingFactId) {
         if (!incomingFactId.isNullOrBlank()) {
@@ -244,6 +245,7 @@ private fun AuthenticatedHost(
                 onDismissBanner = viewModel::dismissBanner,
                 onSecretUnlock = viewModel::unlockSecretVault,
                 onQuickBusyReply = viewModel::sendQuickBusyReply,
+                quickReplyStatus = quickReplyStatus,
                 onClearFeedback = viewModel::clearFeedback,
                 onSignOut = {
                     viewModel.lockAndDisguise()
