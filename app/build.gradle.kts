@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.datodia.vqrmtz"
     minSdk = 24
     targetSdk = 37
-    versionCode = 40
-    versionName = "1.41"
+    versionCode = 41
+    versionName = "1.42"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
