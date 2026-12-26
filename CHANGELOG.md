@@ -1,5 +1,8 @@
 # Historial de versiones — DatoDía
 
+## Versión 1.3 (versionCode 4)
+- Se eliminó la pestaña *Colección* y los botones de marcador/guardados para dejar la interfaz más limpia y directa (*Hoy* y *Perfil*).
+
 ## Versión 1.2 (versionCode 3)
 - Repositorio oficial de actualizaciones fijado directamente en `jesus823/datosCuriosos` (no editable por el usuario).
 - Tarjeta de *Actualizaciones* simplificada: muestra la versión instalada y el botón directo **«Buscar actualizaciones»**.

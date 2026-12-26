@@ -154,7 +154,6 @@ private fun AuthenticatedHost(
     val featuredFact by viewModel.featuredFact.collectAsStateWithLifecycle()
     val selectedFactDetail by viewModel.selectedFactDetail.collectAsStateWithLifecycle()
     val likedFactIds by viewModel.likedFactIds.collectAsStateWithLifecycle()
-    val savedFactIds by viewModel.savedFactIds.collectAsStateWithLifecycle()
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
     val hasNewCoverBanner by viewModel.hasNewCoverBanner.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
@@ -217,7 +216,6 @@ private fun AuthenticatedHost(
                 featuredFact = featuredFact,
                 selectedFactDetail = selectedFactDetail,
                 likedFactIds = likedFactIds,
-                savedFactIds = savedFactIds,
                 notificationsEnabled = notificationsEnabled,
                 hasNewCoverBanner = hasNewCoverBanner,
                 profile = profile,
@@ -229,7 +227,6 @@ private fun AuthenticatedHost(
                 onOpenFactDetail = viewModel::openFactDetail,
                 onCloseFactDetail = viewModel::closeFactDetail,
                 onToggleLike = viewModel::toggleLike,
-                onToggleSaved = viewModel::toggleSaved,
                 onToggleNotifications = viewModel::setNotificationsEnabled,
                 onTestNotification = viewModel::triggerTestDecoyNotification,
                 onCheckUpdates = viewModel::checkForAppUpdates,

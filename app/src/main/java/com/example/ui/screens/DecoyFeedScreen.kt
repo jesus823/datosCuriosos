@@ -41,15 +41,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -58,7 +54,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -116,7 +111,6 @@ fun DecoyFeedScreen(
     featuredFact: CuriousFact,
     selectedFactDetail: CuriousFact?,
     likedFactIds: Set<String>,
-    savedFactIds: Set<String>,
     notificationsEnabled: Boolean,
     hasNewCoverBanner: Boolean,
     profile: UserProfile?,
@@ -128,7 +122,6 @@ fun DecoyFeedScreen(
     onOpenFactDetail: (CuriousFact) -> Unit,
     onCloseFactDetail: () -> Unit,
     onToggleLike: (String) -> Unit,
-    onToggleSaved: (String) -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
     onTestNotification: () -> Unit,
     onCheckUpdates: () -> Unit,
@@ -187,19 +180,7 @@ fun DecoyFeedScreen(
                             onClick = { onSelectTab(1) },
                             icon = {
                                 Icon(
-                                    imageVector = if (selectedTab == 1) Icons.Rounded.CollectionsBookmark else Icons.Outlined.CollectionsBookmark,
-                                    contentDescription = "Colección"
-                                )
-                            },
-                            label = { Text("Colección") },
-                            modifier = Modifier.testTag("nav_collection")
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == 2,
-                            onClick = { onSelectTab(2) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selectedTab == 2) Icons.Rounded.Person else Icons.Outlined.Person,
+                                    imageVector = if (selectedTab == 1) Icons.Rounded.Person else Icons.Outlined.Person,
                                     contentDescription = "Perfil"
                                 )
                             },
@@ -239,18 +220,7 @@ fun DecoyFeedScreen(
                             onClick = { onSelectTab(1) },
                             icon = {
                                 Icon(
-                                    if (selectedTab == 1) Icons.Rounded.CollectionsBookmark else Icons.Outlined.CollectionsBookmark,
-                                    contentDescription = "Colección"
-                                )
-                            },
-                            label = { Text("Colección") }
-                        )
-                        NavigationRailItem(
-                            selected = selectedTab == 2,
-                            onClick = { onSelectTab(2) },
-                            icon = {
-                                Icon(
-                                    if (selectedTab == 2) Icons.Rounded.Person else Icons.Outlined.Person,
+                                    if (selectedTab == 1) Icons.Rounded.Person else Icons.Outlined.Person,
                                     contentDescription = "Perfil"
                                 )
                             },
@@ -270,32 +240,19 @@ fun DecoyFeedScreen(
                             featuredFact = featuredFact,
                             selectedCategory = selectedCategory,
                             likedFactIds = likedFactIds,
-                            savedFactIds = savedFactIds,
                             hasNewCoverBanner = hasNewCoverBanner,
                             onSelectCategory = onSelectCategory,
                             onNextFact = onNextFact,
                             onOpenDetail = onOpenFactDetail,
                             onToggleLike = onToggleLike,
-                            onToggleSaved = onToggleSaved,
                             onDismissBanner = onDismissBanner,
                             onSecretUnlock = onSecretUnlock,
                             onShareFact = { fact -> shareFactText(context, fact) }
                         )
 
-                        1 -> CollectionContent(
-                            savedFactIds = savedFactIds,
-                            likedFactIds = likedFactIds,
-                            onOpenDetail = onOpenFactDetail,
-                            onToggleLike = onToggleLike,
-                            onToggleSaved = onToggleSaved,
-                            onSecretUnlock = onSecretUnlock,
-                            onExploreClick = { onSelectTab(0) }
-                        )
-
                         else -> ProfileContent(
                             profile = profile,
                             likedCount = likedFactIds.size,
-                            savedCount = savedFactIds.size,
                             notificationsEnabled = notificationsEnabled,
                             onToggleNotifications = { enable ->
                                 if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -338,9 +295,7 @@ fun DecoyFeedScreen(
             FactDetailSheet(
                 fact = selectedFactDetail,
                 liked = selectedFactDetail.id in likedFactIds,
-                saved = selectedFactDetail.id in savedFactIds,
                 onToggleLike = { onToggleLike(selectedFactDetail.id) },
-                onToggleSaved = { onToggleSaved(selectedFactDetail.id) },
                 onShare = { shareFactText(context, selectedFactDetail) },
                 onSecretUnlock = {
                     onCloseFactDetail()
@@ -356,13 +311,11 @@ private fun TodayFeedContent(
     featuredFact: CuriousFact,
     selectedCategory: String,
     likedFactIds: Set<String>,
-    savedFactIds: Set<String>,
     hasNewCoverBanner: Boolean,
     onSelectCategory: (String) -> Unit,
     onNextFact: () -> Unit,
     onOpenDetail: (CuriousFact) -> Unit,
     onToggleLike: (String) -> Unit,
-    onToggleSaved: (String) -> Unit,
     onDismissBanner: () -> Unit,
     onSecretUnlock: () -> Unit,
     onShareFact: (CuriousFact) -> Unit
@@ -464,10 +417,8 @@ private fun TodayFeedContent(
             FeaturedFactHeroCard(
                 fact = featuredFact,
                 liked = featuredFact.id in likedFactIds,
-                saved = featuredFact.id in savedFactIds,
                 onOpenDetail = { onOpenDetail(featuredFact) },
                 onToggleLike = { onToggleLike(featuredFact.id) },
-                onToggleSaved = { onToggleSaved(featuredFact.id) },
                 onShare = { onShareFact(featuredFact) },
                 onSecretUnlock = onSecretUnlock
             )
@@ -508,10 +459,8 @@ private fun TodayFeedContent(
             CompactFactCard(
                 fact = fact,
                 liked = fact.id in likedFactIds,
-                saved = fact.id in savedFactIds,
                 onOpenDetail = { onOpenDetail(fact) },
                 onToggleLike = { onToggleLike(fact.id) },
-                onToggleSaved = { onToggleSaved(fact.id) },
                 onSecretUnlock = onSecretUnlock
             )
         }
@@ -524,10 +473,8 @@ private fun TodayFeedContent(
 private fun FeaturedFactHeroCard(
     fact: CuriousFact,
     liked: Boolean,
-    saved: Boolean,
     onOpenDetail: () -> Unit,
     onToggleLike: () -> Unit,
-    onToggleSaved: () -> Unit,
     onShare: () -> Unit,
     onSecretUnlock: () -> Unit
 ) {
@@ -640,27 +587,15 @@ private fun FeaturedFactHeroCard(
                         onSecretHoldCompleted = onSecretUnlock,
                         tagName = "hero_secret_thumb_button"
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = onToggleSaved,
-                            modifier = Modifier.testTag("hero_bookmark_button")
-                        ) {
-                            Icon(
-                                imageVector = if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                                contentDescription = "Guardar dato",
-                                tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(
-                            onClick = onShare,
-                            modifier = Modifier.testTag("hero_share_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Share,
-                                contentDescription = "Compartir dato curioso",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    IconButton(
+                        onClick = onShare,
+                        modifier = Modifier.testTag("hero_share_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = "Compartir dato curioso",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -672,10 +607,8 @@ private fun FeaturedFactHeroCard(
 private fun CompactFactCard(
     fact: CuriousFact,
     liked: Boolean,
-    saved: Boolean,
     onOpenDetail: () -> Unit,
     onToggleLike: () -> Unit,
-    onToggleSaved: () -> Unit,
     onSecretUnlock: () -> Unit
 ) {
     val previewPainter = if (LocalInspectionMode.current) painterResource(fact.imageRes) else null
@@ -724,7 +657,7 @@ private fun CompactFactCard(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.Start
                 ) {
                     SecretThumbButton(
                         liked = liked,
@@ -733,102 +666,7 @@ private fun CompactFactCard(
                         onSecretHoldCompleted = onSecretUnlock,
                         tagName = "thumb_${fact.id}"
                     )
-                    IconButton(onClick = onToggleSaved) {
-                        Icon(
-                            imageVector = if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                            contentDescription = "Guardar en colección",
-                            tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CollectionContent(
-    savedFactIds: Set<String>,
-    likedFactIds: Set<String>,
-    onOpenDetail: (CuriousFact) -> Unit,
-    onToggleLike: (String) -> Unit,
-    onToggleSaved: (String) -> Unit,
-    onSecretUnlock: () -> Unit,
-    onExploreClick: () -> Unit
-) {
-    val savedFacts = remember(savedFactIds) {
-        CuriousFactsCatalog.allFacts.filter { it.id in savedFactIds }
-    }
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .widthIn(max = 680.dp),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            Column {
-                Text(
-                    text = "Tu colección",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "${savedFacts.size} lecturas guardadas para consultar cuando quieras",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        if (savedFacts.isEmpty()) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.BookmarkBorder,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(44.dp)
-                        )
-                        Text(
-                            text = "Aún no guardaste curiosidades",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Pulsa el marcador en cualquier artículo para conservarlo aquí.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Button(onClick = onExploreClick) {
-                            Text("Explorar hoy")
-                        }
-                    }
-                }
-            }
-        } else {
-            items(savedFacts, key = { it.id }) { fact ->
-                CompactFactCard(
-                    fact = fact,
-                    liked = fact.id in likedFactIds,
-                    saved = true,
-                    onOpenDetail = { onOpenDetail(fact) },
-                    onToggleLike = { onToggleLike(fact.id) },
-                    onToggleSaved = { onToggleSaved(fact.id) },
-                    onSecretUnlock = onSecretUnlock
-                )
             }
         }
     }
@@ -838,7 +676,6 @@ private fun CollectionContent(
 private fun ProfileContent(
     profile: UserProfile?,
     likedCount: Int,
-    savedCount: Int,
     notificationsEnabled: Boolean,
     onToggleNotifications: (Boolean) -> Unit,
     onTestNotification: () -> Unit,
@@ -938,12 +775,12 @@ private fun ProfileContent(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = savedCount.toString(),
+                            text = CuriousFactsCatalog.allFacts.size.toString(),
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.secondary
                         )
                         Text(
-                            text = "Guardados",
+                            text = "Datos disponibles",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1148,9 +985,7 @@ private fun ProfileContent(
 private fun FactDetailSheet(
     fact: CuriousFact,
     liked: Boolean,
-    saved: Boolean,
     onToggleLike: () -> Unit,
-    onToggleSaved: () -> Unit,
     onShare: () -> Unit,
     onSecretUnlock: () -> Unit
 ) {
@@ -1203,21 +1038,12 @@ private fun FactDetailSheet(
                 onSecretHoldCompleted = onSecretUnlock,
                 tagName = "detail_secret_thumb_button"
             )
-            Row {
-                IconButton(onClick = onToggleSaved) {
-                    Icon(
-                        imageVector = if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                        contentDescription = "Guardar",
-                        tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = onShare) {
-                    Icon(
-                        imageVector = Icons.Rounded.Share,
-                        contentDescription = "Compartir",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            IconButton(onClick = onShare) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = "Compartir",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

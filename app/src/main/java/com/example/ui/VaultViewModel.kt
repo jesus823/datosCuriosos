@@ -88,9 +88,6 @@ class VaultViewModel(
     val likedFactIds: StateFlow<Set<String>> = cryptoManager.likedFactIdsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptySet())
 
-    val savedFactIds: StateFlow<Set<String>> = cryptoManager.savedFactIdsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptySet())
-
     val notificationsEnabled: StateFlow<Boolean> = cryptoManager.notificationsEnabledFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), true)
 
@@ -203,12 +200,6 @@ class VaultViewModel(
     fun toggleLike(factId: String) {
         viewModelScope.launch {
             cryptoManager.toggleLikedFact(factId)
-        }
-    }
-
-    fun toggleSaved(factId: String) {
-        viewModelScope.launch {
-            cryptoManager.toggleSavedFact(factId)
         }
     }
 

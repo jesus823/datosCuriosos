@@ -182,8 +182,8 @@ fun AuthScreen(
                     )
                     BenefitRow(
                         icon = Icons.Rounded.BookmarkBorder,
-                        title = "Colección sincronizada",
-                        subtitle = "Conserva tus temas favoritos en tu perfil."
+                        title = "Lectura sin complicaciones",
+                        subtitle = "Explora curiosidades nuevas desde cualquier dispositivo."
                     )
                     BenefitRow(
                         icon = Icons.Rounded.NotificationsNone,

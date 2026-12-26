@@ -56,16 +56,11 @@ class VaultCryptoManager(private val appContext: Context) {
     private fun customSaltIvKey(uid: String, convId: String) = stringPreferencesKey("conv_salt_iv_${uid}_$convId")
 
     private val likedFactsKey = stringSetPreferencesKey("liked_fact_ids")
-    private val savedFactsKey = stringSetPreferencesKey("saved_fact_ids")
     private val notificationsEnabledKey = booleanPreferencesKey("notifications_enabled")
     private val lastNotifiedMessageKey = stringPreferencesKey("last_notified_msg_id")
 
     val likedFactIdsFlow = appContext.vaultDataStore.data.map { prefs ->
         prefs[likedFactsKey] ?: emptySet()
-    }
-
-    val savedFactIdsFlow = appContext.vaultDataStore.data.map { prefs ->
-        prefs[savedFactsKey] ?: emptySet()
     }
 
     val notificationsEnabledFlow = appContext.vaultDataStore.data.map { prefs ->
@@ -77,14 +72,6 @@ class VaultCryptoManager(private val appContext: Context) {
             val current = prefs[likedFactsKey]?.toMutableSet() ?: mutableSetOf()
             if (!current.add(factId)) current.remove(factId)
             prefs[likedFactsKey] = current
-        }
-    }
-
-    suspend fun toggleSavedFact(factId: String) {
-        appContext.vaultDataStore.edit { prefs ->
-            val current = prefs[savedFactsKey]?.toMutableSet() ?: mutableSetOf()
-            if (!current.add(factId)) current.remove(factId)
-            prefs[savedFactsKey] = current
         }
     }
 
