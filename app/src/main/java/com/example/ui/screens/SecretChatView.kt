@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Close
+import androidx.activity.compose.BackHandler
 import android.os.SystemClock
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -113,7 +116,9 @@ fun SecretChatView(
     var selectedCoverFact by remember { mutableStateOf(CuriousFactsCatalog.randomFact()) }
     var showCoverPicker by remember { mutableStateOf(false) }
     var showPassphraseDialog by remember { mutableStateOf(false) }
-    var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+    var selectedIds by remember(conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    BackHandler(enabled = selectedIds.isNotEmpty()) { selectedIds = emptySet() }
 
     val messages = (messagesState as? UiState.Success)?.data.orEmpty()
 
@@ -185,6 +190,27 @@ fun SecretChatView(
                 tonalElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
+                if (selectedIds.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { selectedIds = emptySet() }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Cancelar selección")
+                        }
+                        Text(
+                            text = "${selectedIds.size} seleccionados",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { confirmDelete = true }) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Eliminar")
+                        }
+                    }
+                } else
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -351,12 +377,17 @@ fun SecretChatView(
 
                             items(messages, key = { it.id }) { msg ->
                                 val isMine = msg.senderUid == currentUserId
+                                val toggle = {
+                                    if (isMine) {
+                                        selectedIds = if (msg.id in selectedIds) selectedIds - msg.id else selectedIds + msg.id
+                                    }
+                                }
                                 ChatBubble(
                                     message = msg,
                                     isMine = isMine,
-                                    onLongPress = {
-                                        if (isMine) pendingDeleteId = msg.id
-                                    }
+                                    selected = msg.id in selectedIds,
+                                    onClick = { if (selectedIds.isNotEmpty()) toggle() },
+                                    onLongPress = toggle
                                 )
                             }
                         }
@@ -521,22 +552,22 @@ fun SecretChatView(
         )
     }
 
-    if (pendingDeleteId != null) {
-        val targetId = pendingDeleteId!!
+    if (confirmDelete) {
         AlertDialog(
-            onDismissRequest = { pendingDeleteId = null },
-            title = { Text("¿Eliminar mensaje?") },
-            text = { Text("Se borrará este mensaje cifrado para ambos participantes.") },
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("¿Eliminar ${selectedIds.size} mensaje(s)?") },
+            text = { Text("Se borrarán para ambos participantes.") },
             confirmButton = {
                 Button(onClick = {
-                    onDeleteMessage(targetId)
-                    pendingDeleteId = null
+                    selectedIds.forEach(onDeleteMessage)
+                    selectedIds = emptySet()
+                    confirmDelete = false
                 }) {
                     Text("Eliminar")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteId = null }) {
+                TextButton(onClick = { confirmDelete = false }) {
                     Text("Cancelar")
                 }
             }
@@ -646,6 +677,8 @@ private fun AhoraRespondoIcon(
 private fun ChatBubble(
     message: DecryptedMessage,
     isMine: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
     onLongPress: () -> Unit
 ) {
     val timeLabel = remember(message.createdAt) {
@@ -664,11 +697,11 @@ private fun ChatBubble(
     ) {
         Surface(
             shape = bubbleShape,
-            color = if (isMine) VaultBubbleOutgoing else VaultBubbleIncoming,
+            color = if (selected) Color(0xFF546E7A) else if (isMine) VaultBubbleOutgoing else VaultBubbleIncoming,
             modifier = Modifier
                 .widthIn(max = 300.dp)
                 .combinedClickable(
-                    onClick = {},
+                    onClick = onClick,
                     onLongClick = onLongPress
                 )
         ) {
