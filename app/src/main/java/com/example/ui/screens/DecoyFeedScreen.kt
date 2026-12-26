@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.keyframes
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import android.Manifest
 import android.os.Build
 import android.os.SystemClock
@@ -214,6 +215,7 @@ fun DecoyFeedScreen(
         drawerContent = {
             ModalDrawerSheet {
                 ProfileContent(
+                            onBack = { drawerScope.launch { drawerState.close() } },
                             profile = profile,
                             notificationsEnabled = notificationsEnabled,
                             onToggleNotifications = { enable ->
@@ -783,6 +785,7 @@ private fun CompactFactCard(
 
 @Composable
 private fun ProfileContent(
+    onBack: () -> Unit,
     profile: UserProfile?,
     notificationsEnabled: Boolean,
     onToggleNotifications: (Boolean) -> Unit,
@@ -802,11 +805,23 @@ private fun ProfileContent(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text(
-                text = "Config",
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Volver",
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                Text(
+                    text = "Configuración",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
         }
 
         item {
