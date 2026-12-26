@@ -23,6 +23,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.keyframes
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import android.Manifest
 import android.os.Build
 import android.os.SystemClock
@@ -459,6 +463,24 @@ private fun NewFactAlertCard(category: String, onOpen: () -> Unit, onDismiss: ()
         animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
         label = "pulso"
     )
+    val swing by motion.animateFloat(
+        initialValue = 0f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            keyframes {
+                durationMillis = 1300
+                0f at 0
+                35f at 100
+                -35f at 250
+                28f at 400
+                -28f at 550
+                16f at 700
+                -10f at 820
+                0f at 920
+            }
+        ),
+        label = "campana"
+    )
     val colors = listOf(
         Color(0xFFFF1744), Color(0xFFFF9100), Color(0xFFFFEA00),
         Color(0xFF00E5FF), Color(0xFFD500F9), Color(0xFFFF1744)
@@ -489,9 +511,14 @@ private fun NewFactAlertCard(category: String, onOpen: () -> Unit, onDismiss: ()
                 contentDescription = null,
                 tint = Color(0xFFFFEA00),
                 modifier = Modifier
-                    .size(30.dp)
-                    .scale(pulse)
-                    .rotate((pulse - 1f) * 100f)
+                    .size(34.dp)
+                    .graphicsLayer {
+                        // Gira desde arriba, como una campana colgada
+                        transformOrigin = TransformOrigin(0.5f, 0.1f)
+                        rotationZ = swing
+                        scaleX = pulse
+                        scaleY = pulse
+                    }
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -622,28 +649,10 @@ private fun FeaturedFactHeroCard(
                 }
             }
 
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = fact.title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = fact.summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -701,6 +710,22 @@ private fun FeaturedFactHeroCard(
                         )
                     }
                 }
+
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = fact.title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = fact.summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
             }
         }
     }
@@ -998,6 +1023,7 @@ private fun FactDetailSheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1013,6 +1039,19 @@ private fun FactDetailSheet(
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(20.dp))
         )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            SecretThumbButton(
+                liked = liked,
+                likeCount = fact.baseLikes + if (liked) 1 else 0,
+                onQuickTap = onToggleLike,
+                onSecretHoldCompleted = onSecretUnlock,
+                tagName = "detail_secret_thumb_button"
+            )
+        }
         Text(
             text = fact.category.uppercase(),
             style = MaterialTheme.typography.labelSmall,
@@ -1029,19 +1068,5 @@ private fun FactDetailSheet(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            SecretThumbButton(
-                liked = liked,
-                likeCount = fact.baseLikes + if (liked) 1 else 0,
-                onQuickTap = onToggleLike,
-                onSecretHoldCompleted = onSecretUnlock,
-                tagName = "detail_secret_thumb_button"
-            )
-        }
     }
 }
