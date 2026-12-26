@@ -462,7 +462,14 @@ class VaultViewModel(
     private var quickReplyJob: Job? = null
     private var lastQuickReplyAtMillis = 0L
 
-    fun sendQuickBusyReply() {
+    fun sendQuickBusyReply(reset: Boolean) {
+        if (reset) {
+            // Mantener presionado: volver a gris
+            quickReplyJob?.cancel()
+            _quickReplyStatus.value = QuickReplyStatus.IDLE
+            lastQuickReplyAtMillis = 0L
+            return
+        }
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastQuickReplyAtMillis < QUICK_REPLY_COOLDOWN_MILLIS) return
 
