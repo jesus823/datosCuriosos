@@ -450,37 +450,22 @@ private fun TodayFeedContent(
 
 @Composable
 private fun NewFactAlertCard(category: String, onOpen: () -> Unit, onDismiss: () -> Unit) {
-    val motion = rememberInfiniteTransition(label = "alerta")
-    val angle by motion.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
-        label = "giro"
-    )
-    val pulse by motion.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
-        label = "pulso"
-    )
-    val swing by motion.animateFloat(
-        initialValue = 0f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            keyframes {
-                durationMillis = 1300
-                0f at 0
-                35f at 100
-                -35f at 250
-                28f at 400
-                -28f at 550
-                16f at 700
-                -10f at 820
-                0f at 920
-            }
-        ),
-        label = "campana"
-    )
+    // Reloj propio: se mueve aunque el teléfono tenga las animaciones desactivadas
+    var time by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            time = SystemClock.elapsedRealtime()
+            delay(16L)
+        }
+    }
+    val angle = (time % 1800L) / 1800f * 360f
+    val pulse = 1f + 0.15f * kotlin.math.sin((time % 1000L) / 1000f * 2f * Math.PI.toFloat())
+    val ring = time % 1300L
+    val swing = if (ring < 900L) {
+        35f * (1f - ring / 900f) * kotlin.math.sin(ring / 300f * 2f * Math.PI.toFloat())
+    } else {
+        0f
+    }
     val colors = listOf(
         Color(0xFFFF1744), Color(0xFFFF9100), Color(0xFFFFEA00),
         Color(0xFF00E5FF), Color(0xFFD500F9), Color(0xFFFF1744)
@@ -531,14 +516,6 @@ private fun NewFactAlertCard(category: String, onOpen: () -> Unit, onDismiss: ()
                     text = "Recomendación destacada de $category",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFFD1C4E9)
-                )
-            }
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Ocultar aviso",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -914,6 +891,41 @@ private fun ProfileContent(
                             checked = notificationsEnabled,
                             onCheckedChange = onToggleNotifications,
                             modifier = Modifier.testTag("notifications_switch")
+                        )
+                    }
+                    val alertContext = LocalContext.current
+                    var soundOn by remember {
+                        mutableStateOf(DecoyNotificationHelper.isSoundEnabled(alertContext))
+                    }
+                    var vibrationOn by remember {
+                        mutableStateOf(DecoyNotificationHelper.isVibrationEnabled(alertContext))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Habilitar sonido", style = MaterialTheme.typography.titleSmall)
+                        Switch(
+                            checked = soundOn,
+                            onCheckedChange = {
+                                soundOn = it
+                                DecoyNotificationHelper.setSoundEnabled(alertContext, it)
+                            }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Habilitar vibración", style = MaterialTheme.typography.titleSmall)
+                        Switch(
+                            checked = vibrationOn,
+                            onCheckedChange = {
+                                vibrationOn = it
+                                DecoyNotificationHelper.setVibrationEnabled(alertContext, it)
+                            }
                         )
                     }
                     OutlinedButton(
