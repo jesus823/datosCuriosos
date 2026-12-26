@@ -107,6 +107,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.ui.QuickReplyStatus
 import com.example.BuildConfig
 import com.example.data.CuriousFact
@@ -287,11 +288,21 @@ private fun TodayFeedContent(
     onQuickBusyReply: (Boolean) -> Unit,
     quickReplyStatus: QuickReplyStatus
 ) {
-    val filteredFacts = remember(selectedCategory, featuredFact.id) {
-        CuriousFactsCatalog.allFacts.filter {
-            it.id != featuredFact.id && (selectedCategory == "Todos" || it.category == selectedCategory)
-        }
+    // Datos de internet: cambian cada vez y se cargan más al llegar al final
+    var feed by remember(selectedCategory) { mutableStateOf<List<CuriousFact>>(emptyList()) }
+    var page by remember(selectedCategory) { mutableStateOf(0) }
+    var offline by remember(selectedCategory) { mutableStateOf(false) }
+    LaunchedEffect(selectedCategory, page) {
+        val batch = CuriousFactsCatalog.onlineBatch(selectedCategory)
+        feed = (feed + batch).distinctBy { it.id }
+        offline = feed.isEmpty()
     }
+    val source = if (offline) {
+        CuriousFactsCatalog.allFacts.filter { selectedCategory == "Todos" || it.category == selectedCategory }
+    } else {
+        feed
+    }
+    val filteredFacts = source.filter { it.id != featuredFact.id }
 
     LazyColumn(
         modifier = Modifier
@@ -433,7 +444,33 @@ private fun TodayFeedContent(
             )
         }
 
-        item { Spacer(modifier = Modifier.height(16.dp)) }
+        item {
+            LaunchedEffect(feed.size) {
+                if (feed.isNotEmpty()) page++
+            }
+            Text(
+                text = when {
+                    offline -> "Sin conexión: mostrando datos guardados"
+                    else -> "Cargando más curiosidades…"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun factImage(fact: CuriousFact): Any {
+    val url = fact.imageUrl ?: return fact.imageRes
+    val context = LocalContext.current
+    return remember(url) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .addHeader("User-Agent", CuriousFactsCatalog.USER_AGENT)
+            .crossfade(true)
+            .build()
     }
 }
 
@@ -447,7 +484,7 @@ private fun FeaturedFactHeroCard(
     onQuickBusyReply: (Boolean) -> Unit,
     quickReplyStatus: QuickReplyStatus
 ) {
-    val previewPainter = if (LocalInspectionMode.current) painterResource(fact.imageRes) else null
+    val previewPainter = painterResource(fact.imageRes)
     val haptics = LocalHapticFeedback.current
     var lastEmoticonTapMs by remember(fact.id) { mutableStateOf(0L) }
     val emoticonScope = rememberCoroutineScope()
@@ -470,7 +507,7 @@ private fun FeaturedFactHeroCard(
                     .aspectRatio(16f / 10f)
             ) {
                 AsyncImage(
-                    model = fact.imageRes,
+                    model = factImage(fact),
                     contentDescription = fact.title,
                     placeholder = previewPainter,
                     error = previewPainter,
@@ -619,7 +656,7 @@ private fun CompactFactCard(
     onToggleLike: () -> Unit,
     onSecretUnlock: () -> Unit
 ) {
-    val previewPainter = if (LocalInspectionMode.current) painterResource(fact.imageRes) else null
+    val previewPainter = painterResource(fact.imageRes)
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -635,7 +672,7 @@ private fun CompactFactCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AsyncImage(
-                model = fact.imageRes,
+                model = factImage(fact),
                 contentDescription = fact.title,
                 placeholder = previewPainter,
                 error = previewPainter,
@@ -898,7 +935,7 @@ private fun FactDetailSheet(
     onToggleLike: () -> Unit,
     onSecretUnlock: () -> Unit
 ) {
-    val previewPainter = if (LocalInspectionMode.current) painterResource(fact.imageRes) else null
+    val previewPainter = painterResource(fact.imageRes)
 
     Column(
         modifier = Modifier
@@ -908,7 +945,7 @@ private fun FactDetailSheet(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         AsyncImage(
-            model = fact.imageRes,
+            model = factImage(fact),
             contentDescription = fact.title,
             placeholder = previewPainter,
             error = previewPainter,
