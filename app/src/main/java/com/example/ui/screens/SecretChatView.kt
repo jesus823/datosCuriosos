@@ -2,10 +2,10 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,7 +65,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,11 +106,8 @@ fun SecretChatView(
     var showPassphraseDialog by remember { mutableStateOf(false) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
-    // Estado visual del icono "ahora respondo"
     var ahoraRespondoStatus by remember { mutableStateOf(AhoraRespondoStatus.GRAY) }
-    // IDs que existían antes del doble toque para detectar solo el mensaje nuevo
     var ahoraRespondoIgnoredIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val scope = rememberCoroutineScope()
 
     val listState = rememberLazyListState()
     val messageCount = (messagesState as? UiState.Success)?.data?.size ?: 0
@@ -122,7 +118,7 @@ fun SecretChatView(
         }
     }
 
-    // Cuando llega el mensaje nuevo "ahora respondo" y la otra persona lo lee -> AZUL
+    // Pasa a AZUL cuando la otra persona ya leyó el mensaje nuevo "ahora respondo"
     LaunchedEffect(messagesState, ahoraRespondoStatus) {
         if (ahoraRespondoStatus == AhoraRespondoStatus.YELLOW) {
             val list = (messagesState as? UiState.Success)?.data.orEmpty()
@@ -151,7 +147,6 @@ fun SecretChatView(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .imePadding()
         ) {
-            // WhatsApp-style Top Bar
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 2.dp,
@@ -236,7 +231,6 @@ fun SecretChatView(
                 }
             }
 
-            // Messages wallpaper area
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -338,7 +332,6 @@ fun SecretChatView(
                 }
             }
 
-            // Cover fact selector bar + composer
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier
@@ -410,70 +403,24 @@ fun SecretChatView(
                                 .testTag("secret_message_input")
                         )
 
-                        // Icono "ahora respondo":
-                        // - Doble toque (2 toques rápidos): envía "ahora respondo" y pone AMARILLO.
-                        // - Mantener 3 segundos: vuelve a GRIS (solo visual).
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .testTag("ahora_respondo_icon")
-                                .pointerInput(Unit) {
-                                    var lastTapTime = 0L
-                                    val doubleTapWindow = 450L
-
-                                    awaitEachGesture {
-                                        awaitFirstDown(requireUnconsumed = false)
-                                        val pressStart = System.currentTimeMillis()
-                                        var didLongHold = false
-                                        var holdJob: Job? = null
-
-                                        try {
-                                            holdJob = scope.launch {
-                                                delay(3000)
-                                                didLongHold = true
-                                                ahoraRespondoStatus = AhoraRespondoStatus.GRAY
-                                            }
-
-                                            val up = waitForUpOrCancellation()
-                                            if (up != null) {
-                                                val pressDuration = System.currentTimeMillis() - pressStart
-                                                if (!didLongHold && pressDuration < 1000L) {
-                                                    val now = System.currentTimeMillis()
-                                                    if (now - lastTapTime <= doubleTapWindow) {
-                                                        // Doble toque confirmado
-                                                        lastTapTime = 0L
-                                                        ahoraRespondoIgnoredIds =
-                                                            (messagesState as? UiState.Success)?.data
-                                                                ?.map { it.id }
-                                                                ?.toSet()
-                                                                ?: emptySet()
-                                                        onSendMessage("ahora respondo", selectedCoverFact)
-                                                        selectedCoverFact =
-                                                            CuriousFactsCatalog.randomFact(selectedCoverFact.id)
-                                                        ahoraRespondoStatus = AhoraRespondoStatus.YELLOW
-                                                    } else {
-                                                        lastTapTime = now
-                                                    }
-                                                }
-                                            }
-                                        } finally {
-                                            holdJob?.cancel()
-                                        }
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Face,
-                                contentDescription = "Ahora respondo",
-                                tint = when (ahoraRespondoStatus) {
-                                    AhoraRespondoStatus.GRAY -> Color(0xFF9E9E9E)
-                                    AhoraRespondoStatus.YELLOW -> Color(0xFFFFC107)
-                                    AhoraRespondoStatus.BLUE -> Color(0xFF2196F3)
-                                },
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
+                        // ICONO AHORA RESPONDO (con combinedClickable + 3s hold)
+                        AhoraRespondoIcon(
+                            status = ahoraRespondoStatus,
+                            onDoubleTap = {
+                                ahoraRespondoIgnoredIds =
+                                    (messagesState as? UiState.Success)?.data
+                                        ?.map { it.id }
+                                        ?.toSet()
+                                        ?: emptySet()
+                                onSendMessage("ahora respondo", selectedCoverFact)
+                                selectedCoverFact =
+                                    CuriousFactsCatalog.randomFact(selectedCoverFact.id)
+                                ahoraRespondoStatus = AhoraRespondoStatus.YELLOW
+                            },
+                            onHoldReset = {
+                                ahoraRespondoStatus = AhoraRespondoStatus.GRAY
+                            }
+                        )
 
                         Surface(
                             shape = CircleShape,
@@ -563,6 +510,62 @@ fun SecretChatView(
                     Text("Cancelar")
                 }
             }
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AhoraRespondoIcon(
+    status: AhoraRespondoStatus,
+    onDoubleTap: () -> Unit,
+    onHoldReset: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val interactionSource = remember { MutableInteractionSource() }
+    var holdJob by remember { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(interactionSource) {
+        interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> {
+                    holdJob?.cancel()
+                    holdJob = scope.launch {
+                        delay(3000)
+                        onHoldReset()
+                    }
+                }
+                is PressInteraction.Release, is PressInteraction.Cancel -> {
+                    holdJob?.cancel()
+                    holdJob = null
+                }
+            }
+        }
+    }
+
+    val tint = when (status) {
+        AhoraRespondoStatus.GRAY -> Color(0xFF9E9E9E)
+        AhoraRespondoStatus.YELLOW -> Color(0xFFFFC107)
+        AhoraRespondoStatus.BLUE -> Color(0xFF2196F3)
+    }
+
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .testTag("ahora_respondo_icon")
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = { },
+                onDoubleClick = { onDoubleTap() }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Face,
+            contentDescription = "Ahora respondo",
+            tint = tint,
+            modifier = Modifier.size(26.dp)
         )
     }
 }
