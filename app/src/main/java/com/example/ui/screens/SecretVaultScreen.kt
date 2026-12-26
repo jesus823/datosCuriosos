@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.rounded.Delete
@@ -100,6 +103,7 @@ fun SecretVaultScreen(
     onSendMessage: (String, CuriousFact) -> Unit,
     onDeleteMessage: (String) -> Unit,
     onDeleteConversation: (Conversation) -> Unit,
+    onRenameConversation: (Conversation, String) -> Unit,
     onUpdatePassphrase: (String) -> Unit,
     onLockAndDisguise: () -> Unit,
     onClearFeedback: () -> Unit
@@ -157,6 +161,7 @@ fun SecretVaultScreen(
                 onToggleQrCardLocked = onToggleQrCardLocked,
                 onOpenConversation = onOpenConversation,
                 onDeleteConversation = onDeleteConversation,
+                onRenameConversation = onRenameConversation,
                 onScanQrClick = launchQrScanner,
                 onShowMyQrClick = {
                     if (!isQrCardLocked) {
@@ -190,6 +195,7 @@ private fun VaultConversationList(
     onToggleQrCardLocked: () -> Unit,
     onOpenConversation: (Conversation) -> Unit,
     onDeleteConversation: (Conversation) -> Unit,
+    onRenameConversation: (Conversation, String) -> Unit,
     onScanQrClick: () -> Unit,
     onShowMyQrClick: () -> Unit,
     onLockAndDisguise: () -> Unit
@@ -199,19 +205,40 @@ private fun VaultConversationList(
     BackHandler(enabled = chatToDelete != null) { chatToDelete = null }
 
     if (confirmChatDelete) {
+        ConfirmDeleteDialog(
+            message = "¿Deseas eliminar todo el chat?",
+            onCancel = { confirmChatDelete = false },
+            onAccept = {
+                chatToDelete?.let(onDeleteConversation)
+                chatToDelete = null
+                confirmChatDelete = false
+            }
+        )
+    }
+
+    var chatToRename by remember { mutableStateOf<Conversation?>(null) }
+    var newName by remember { mutableStateOf("") }
+    chatToRename?.let { chat ->
         AlertDialog(
-            onDismissRequest = { confirmChatDelete = false },
-            title = { Text("¿Eliminar chat?") },
-            text = { Text("Se quitará de este teléfono. La otra persona lo conserva.") },
+            onDismissRequest = { chatToRename = null },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Editar nombre") },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it.take(60) },
+                    label = { Text("Nombre") },
+                    singleLine = true
+                )
+            },
             confirmButton = {
                 Button(onClick = {
-                    chatToDelete?.let(onDeleteConversation)
-                    chatToDelete = null
-                    confirmChatDelete = false
-                }) { Text("Eliminar") }
+                    onRenameConversation(chat, newName)
+                    chatToRename = null
+                }) { Text("Guardar") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmChatDelete = false }) { Text("Cancelar") }
+                TextButton(onClick = { chatToRename = null }) { Text("Cancelar") }
             }
         )
     }
@@ -506,7 +533,11 @@ private fun VaultConversationList(
                                     onClick = {
                                         if (chatToDelete != null) chatToDelete = null else onOpenConversation(conv)
                                     },
-                                    onLongClick = { chatToDelete = conv }
+                                    onLongClick = { chatToDelete = conv },
+                                    onAvatarClick = {
+                                        newName = conv.otherName(currentUserId)
+                                        chatToRename = conv
+                                    }
                                 )
                             }
                             
@@ -533,7 +564,8 @@ private fun ConversationRow(
     myUid: String,
     selected: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    onAvatarClick: () -> Unit
 ) {
     val coverFact = CuriousFactsCatalog.factById(conversation.lastCoverFactId)
     val peerName = conversation.otherName(myUid)
@@ -559,7 +591,9 @@ private fun ConversationRow(
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier
+                    .size(48.dp)
+                    .clickable(onClickLabel = "Editar nombre", onClick = onAvatarClick)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
@@ -625,4 +659,30 @@ private fun ConversationRow(
             )
         }
     }
+}
+
+@Composable
+internal fun ConfirmDeleteDialog(
+    message: String,
+    onAccept: () -> Unit,
+    onCancel: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text(message) },
+        // Material coloca confirmButton a la derecha
+        confirmButton = {
+            Button(
+                onClick = onAccept,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1976D2), contentColor = Color.White)
+            ) { Text("Aceptar") }
+        },
+        dismissButton = {
+            Button(
+                onClick = onCancel,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F), contentColor = Color.White)
+            ) { Text("Cancelar") }
+        }
+    )
 }
