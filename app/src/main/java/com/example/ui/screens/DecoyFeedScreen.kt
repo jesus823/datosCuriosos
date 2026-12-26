@@ -793,7 +793,6 @@ private fun ProfileContent(
     onInstallReady: (String, String, String, String) -> Unit,
     onSignOut: () -> Unit
 ) {
-    var showGestureHint by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
@@ -917,45 +916,6 @@ private fun ProfileContent(
                 onDownloadAndInstall = onDownloadAndInstall,
                 onInstallReady = onInstallReady
             )
-        }
-
-        item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showGestureHint = !showGestureHint }
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.HelpOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "Ayuda de lectura y gestos",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    AnimatedVisibility(visible = showGestureHint) {
-                        Text(
-                            text = "Un toque rápido en la manita arriba guarda tu «Me gusta». Mantenerla presionada 2 segundos abre tu modo privado cifrado.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
         }
 
         item {
