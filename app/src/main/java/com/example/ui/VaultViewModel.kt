@@ -94,6 +94,9 @@ class VaultViewModel(
     val notificationsEnabled: StateFlow<Boolean> = cryptoManager.notificationsEnabledFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), true)
 
+    val isQrCardLocked: StateFlow<Boolean> = cryptoManager.qrCardLockedFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), false)
+
     val conversationsState: StateFlow<UiState<List<Conversation>>> =
         repository.observeConversations(currentUserId)
             .map<List<Conversation>, UiState<List<Conversation>>> { conversations ->
@@ -210,6 +213,12 @@ class VaultViewModel(
     fun setNotificationsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             cryptoManager.setNotificationsEnabled(enabled)
+        }
+    }
+
+    fun setQrCardLocked(locked: Boolean) {
+        viewModelScope.launch {
+            cryptoManager.setQrCardLocked(locked)
         }
     }
 
@@ -365,9 +374,12 @@ class VaultViewModel(
                 }
                 .collect { decrypted ->
                     _messagesState.value = UiState.Success(decrypted)
-                    // Mark newly received unread messages as read while chat is open
-                    decrypted.filter { !it.readByPeer && it.senderUid != currentUserId }.forEach { unread ->
-                        repository.markMessageRead(conversation.id, unread.id)
+                    val unreadIncoming = decrypted.filter { !it.readByPeer && it.senderUid != currentUserId }
+                    if (unreadIncoming.isNotEmpty()) {
+                        unreadIncoming.forEach { unread ->
+                            repository.markMessageRead(conversation.id, unread.id)
+                        }
+                        repository.markConversationRead(conversation)
                     }
                 }
         }
@@ -436,6 +448,41 @@ class VaultViewModel(
                 "Se restauró la clave automática ECDH."
             } else {
                 "Clave adicional aplicada a este chat."
+            }
+        }
+    }
+
+    private var lastQuickReplyAtMillis = 0L
+
+    fun sendQuickBusyReply() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastQuickReplyAtMillis < QUICK_REPLY_COOLDOWN_MILLIS) return
+
+        val currentChats = (conversationsState.value as? UiState.Success)?.data ?: return
+        val pairedChats = currentChats.filter { !it.isSelfVault() }
+        val target = pairedChats
+            .filter { it.hasUnreadCover && it.lastSenderUid != currentUserId }
+            .maxByOrNull { it.lastMessageAt?.toDate()?.time ?: 0L }
+            ?: pairedChats.maxByOrNull { it.lastMessageAt?.toDate()?.time ?: 0L }
+            ?: return
+
+        lastQuickReplyAtMillis = now
+        viewModelScope.launch {
+            val savedPass = cryptoManager.getCustomPassphrase(currentUserId, target.id)
+            val secretKey = buildSecretKey(target, savedPass)
+            if (secretKey == null) {
+                Log.w(TAG, "Quick reply skipped: key unavailable")
+                return@launch
+            }
+            val coverFact = CuriousFactsCatalog.randomFact(excludingId = _featuredFact.value.id)
+            val encrypted = cryptoManager.encryptMessage(QUICK_BUSY_MESSAGE, secretKey)
+            repository.sendEncryptedMessage(
+                conversation = target,
+                ciphertextBase64 = encrypted.ciphertextBase64,
+                ivBase64 = encrypted.ivBase64,
+                coverFact = coverFact
+            ).onFailure { err ->
+                Log.w(TAG, "Quick reply failed: ${err.message}")
             }
         }
     }
@@ -555,5 +602,7 @@ class VaultViewModel(
     private companion object {
         const val TAG = "VaultVM"
         const val STOP_TIMEOUT_MILLIS = 5000L
+        const val QUICK_BUSY_MESSAGE = "ahora respondo, no puedo en este momento"
+        const val QUICK_REPLY_COOLDOWN_MILLIS = 2000L
     }
 }

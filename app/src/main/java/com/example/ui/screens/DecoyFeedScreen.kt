@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,16 +40,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -80,8 +85,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -124,6 +131,7 @@ fun DecoyFeedScreen(
     onInstallReady: (String, String, String, String) -> Unit,
     onDismissBanner: () -> Unit,
     onSecretUnlock: () -> Unit,
+    onQuickBusyReply: () -> Unit,
     onClearFeedback: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -246,13 +254,14 @@ fun DecoyFeedScreen(
                             onNextFact = onNextFact,
                             onOpenDetail = onOpenFactDetail,
                             onToggleLike = onToggleLike,
+                            onOpenConfig = { onSelectTab(1) },
                             onDismissBanner = onDismissBanner,
-                            onSecretUnlock = onSecretUnlock
+                            onSecretUnlock = onSecretUnlock,
+                            onQuickBusyReply = onQuickBusyReply
                         )
 
                         else -> ProfileContent(
                             profile = profile,
-                            likedCount = likedFactIds.size,
                             notificationsEnabled = notificationsEnabled,
                             onToggleNotifications = { enable ->
                                 if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -313,9 +322,12 @@ private fun TodayFeedContent(
     onNextFact: () -> Unit,
     onOpenDetail: (CuriousFact) -> Unit,
     onToggleLike: (String) -> Unit,
+    onOpenConfig: () -> Unit,
     onDismissBanner: () -> Unit,
-    onSecretUnlock: () -> Unit
+    onSecretUnlock: () -> Unit,
+    onQuickBusyReply: () -> Unit
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
     val filteredFacts = remember(selectedCategory, featuredFact.id) {
         CuriousFactsCatalog.allFacts.filter {
             it.id != featuredFact.id && (selectedCategory == "Todos" || it.category == selectedCategory)
@@ -347,15 +359,48 @@ private fun TodayFeedContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(
-                    onClick = onNextFact,
-                    modifier = Modifier.testTag("next_fact_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Otro dato curioso",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.testTag("header_menu_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Menu,
+                            contentDescription = "Menú",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Otro dato curioso") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onNextFact()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Config") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onOpenConfig()
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -415,7 +460,8 @@ private fun TodayFeedContent(
                 liked = featuredFact.id in likedFactIds,
                 onOpenDetail = { onOpenDetail(featuredFact) },
                 onToggleLike = { onToggleLike(featuredFact.id) },
-                onSecretUnlock = onSecretUnlock
+                onSecretUnlock = onSecretUnlock,
+                onQuickBusyReply = onQuickBusyReply
             )
         }
 
@@ -470,9 +516,12 @@ private fun FeaturedFactHeroCard(
     liked: Boolean,
     onOpenDetail: () -> Unit,
     onToggleLike: () -> Unit,
-    onSecretUnlock: () -> Unit
+    onSecretUnlock: () -> Unit,
+    onQuickBusyReply: () -> Unit
 ) {
     val previewPainter = if (LocalInspectionMode.current) painterResource(fact.imageRes) else null
+    val haptics = LocalHapticFeedback.current
+    var lastEmoticonTapMs by remember(fact.id) { mutableStateOf(0L) }
 
     Surface(
         shape = RoundedCornerShape(26.dp),
@@ -581,6 +630,25 @@ private fun FeaturedFactHeroCard(
                         onSecretHoldCompleted = onSecretUnlock,
                         tagName = "hero_secret_thumb_button"
                     )
+                    IconButton(
+                        onClick = {
+                            val now = SystemClock.elapsedRealtime()
+                            if (lastEmoticonTapMs != 0L && now - lastEmoticonTapMs <= 450L) {
+                                lastEmoticonTapMs = 0L
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onQuickBusyReply()
+                            } else {
+                                lastEmoticonTapMs = now
+                            }
+                        },
+                        modifier = Modifier.testTag("hero_emoticon_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.SentimentSatisfied,
+                            contentDescription = "Reaccionar",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -659,7 +727,6 @@ private fun CompactFactCard(
 @Composable
 private fun ProfileContent(
     profile: UserProfile?,
-    likedCount: Int,
     notificationsEnabled: Boolean,
     onToggleNotifications: (Boolean) -> Unit,
     onTestNotification: () -> Unit,
@@ -723,50 +790,6 @@ private fun ProfileContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = likedCount.toString(),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "Me gusta dados",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = CuriousFactsCatalog.allFacts.size.toString(),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                        Text(
-                            text = "Datos disponibles",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }

@@ -58,6 +58,7 @@ class VaultCryptoManager(private val appContext: Context) {
     private val likedFactsKey = stringSetPreferencesKey("liked_fact_ids")
     private val notificationsEnabledKey = booleanPreferencesKey("notifications_enabled")
     private val lastNotifiedMessageKey = stringPreferencesKey("last_notified_msg_id")
+    private val qrCardLockedKey = booleanPreferencesKey("qr_card_locked")
 
     val likedFactIdsFlow = appContext.vaultDataStore.data.map { prefs ->
         prefs[likedFactsKey] ?: emptySet()
@@ -65,6 +66,10 @@ class VaultCryptoManager(private val appContext: Context) {
 
     val notificationsEnabledFlow = appContext.vaultDataStore.data.map { prefs ->
         prefs[notificationsEnabledKey] ?: true
+    }
+
+    val qrCardLockedFlow = appContext.vaultDataStore.data.map { prefs ->
+        prefs[qrCardLockedKey] ?: false
     }
 
     suspend fun toggleLikedFact(factId: String) {
@@ -78,6 +83,12 @@ class VaultCryptoManager(private val appContext: Context) {
     suspend fun setNotificationsEnabled(enabled: Boolean) {
         appContext.vaultDataStore.edit { prefs ->
             prefs[notificationsEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setQrCardLocked(locked: Boolean) {
+        appContext.vaultDataStore.edit { prefs ->
+            prefs[qrCardLockedKey] = locked
         }
     }
 

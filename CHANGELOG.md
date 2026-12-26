@@ -1,5 +1,17 @@
 # Historial de versiones — DatoDía
 
+## Versión 1.17 (versionCode 18)
+- Se añadió un ícono de emoticono discreto en la esquina inferior derecha de la tarjeta principal de **Hoy**; al pulsarlo **2 veces** seguidas envía de forma sigilosa y cifrada el mensaje *«ahora respondo, no puedo en este momento»* al chat privado vinculado por QR.
+
+## Versión 1.16 (versionCode 17)
+- Se reemplazó el ícono de recargar en la pantalla **Hoy** por un **ícono de hamburguesa** sin texto (con menú rápido a *Otro dato curioso* y *Config*).
+- Se eliminaron las tarjetas **«Me gusta dados»** y **«Datos disponibles»** de la pantalla **Config**.
+
+## Versión 1.15 (versionCode 16)
+- Se añadió una etiqueta roja **«Nuevo mensaje»** en cada conversación de **Sala privada** cuando hay mensajes sin leer (ubicada junto a la hora).
+- Se añadió un **check de bloqueo** en la esquina superior derecha de la tarjeta **Vincular con QR** que impide tocar/editar **Escanear** o **Mi QR** (estado guardado automáticamente).
+- Se eliminó el botón flotante pequeño de QR en la esquina inferior derecha de **Sala privada**.
+
 ## Versión 1.14 (versionCode 15)
 - Se eliminó por completo el círculo de carga al mantener pulsado el ícono de **manita arriba**, dejando el desbloqueo de los 2 segundos totalmente sigiloso (sin indicador visual ni movimiento).
 

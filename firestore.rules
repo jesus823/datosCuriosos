@@ -145,7 +145,14 @@ service cloud.firestore {
     match /conversations/{convId} {
       allow get: if isSignedIn() &&
                     isValidId(convId) &&
-                    (request.auth.uid in existing().memberUids);
+                    (
+                      (resource != null && (request.auth.uid in resource.data.memberUids)) ||
+                      (resource == null && (
+                        convId == ('self_' + request.auth.uid) ||
+                        convId.matches('^' + request.auth.uid + '_.+$') ||
+                        convId.matches('^.+_' + request.auth.uid + '$')
+                      ))
+                    );
 
       allow list: if isSignedIn() &&
                      (request.auth.uid in resource.data.memberUids);

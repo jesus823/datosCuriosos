@@ -125,6 +125,13 @@ test("Encrypted conversation & messages enforce member isolation and immutable c
   const convId = `${ALICE_UID}_${BOB_UID}`;
   const members = [ALICE_UID, BOB_UID];
 
+  // Before creation, participants can check their own deterministic conversation ID; Mallory cannot
+  await assertSucceeds(aliceDb.collection("conversations").doc(convId).get());
+  await assertSucceeds(bobDb.collection("conversations").doc(convId).get());
+  await assertSucceeds(aliceDb.collection("conversations").doc(`self_${ALICE_UID}`).get());
+  await assertFails(malloryDb.collection("conversations").doc(convId).get());
+  await assertFails(malloryDb.collection("conversations").doc(`self_${ALICE_UID}`).get());
+
   await assertSucceeds(
     aliceDb.collection("conversations").doc(convId).set({
       creatorUid: ALICE_UID,

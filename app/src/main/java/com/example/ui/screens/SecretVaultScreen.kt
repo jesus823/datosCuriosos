@@ -25,27 +25,25 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,12 +52,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.Conversation
 import com.example.data.CuriousFact
 import com.example.data.CuriousFactsCatalog
@@ -83,7 +83,9 @@ fun SecretVaultScreen(
     messagesState: UiState<List<DecryptedMessage>>,
     customPassphrase: String,
     isPairing: Boolean,
+    isQrCardLocked: Boolean,
     feedbackMessage: String?,
+    onToggleQrCardLocked: () -> Unit,
     onOpenConversation: (Conversation) -> Unit,
     onCloseConversation: () -> Unit,
     onOpenSelfVault: () -> Unit,
@@ -98,21 +100,22 @@ fun SecretVaultScreen(
 ) {
     VaultTheme {
         val context = LocalContext.current
-        var showPairSheet by remember { mutableStateOf(false) }
         var showMyQrDialog by remember { mutableStateOf(false) }
         val snackbarHostState = remember { SnackbarHostState() }
 
         val launchQrScanner: () -> Unit = {
-            onScanStarted()
-            QrPairingHelper.startQrScan(
-                context = context,
-                onCodeScanned = { code ->
-                    onPairByCode(code) { showPairSheet = false }
-                },
-                onError = { err ->
-                    onShowFeedback(err)
-                }
-            )
+            if (!isQrCardLocked) {
+                onScanStarted()
+                QrPairingHelper.startQrScan(
+                    context = context,
+                    onCodeScanned = { code ->
+                        onPairByCode(code) {}
+                    },
+                    onError = { err ->
+                        onShowFeedback(err)
+                    }
+                )
+            }
         }
 
         LaunchedEffect(feedbackMessage) {
@@ -143,39 +146,28 @@ fun SecretVaultScreen(
                 profile = profile,
                 conversationsState = conversationsState,
                 isPairing = isPairing,
+                isQrCardLocked = isQrCardLocked,
                 snackbarHostState = snackbarHostState,
+                onToggleQrCardLocked = onToggleQrCardLocked,
                 onOpenConversation = onOpenConversation,
                 onOpenSelfVault = onOpenSelfVault,
                 onScanQrClick = launchQrScanner,
-                onShowMyQrClick = { showMyQrDialog = true },
-                onAddContactClick = { showPairSheet = true },
+                onShowMyQrClick = {
+                    if (!isQrCardLocked) {
+                        showMyQrDialog = true
+                    }
+                },
                 onLockAndDisguise = onLockAndDisguise
             )
         }
 
-        if (showMyQrDialog) {
+        if (showMyQrDialog && !isQrCardLocked) {
             MyQrDialog(
                 title = "Mi código QR cifrado",
                 subtitle = "Pide a la otra persona que escanee este QR desde DatoDía para conectarse al instante.",
                 inviteCode = profile?.inviteCode ?: "...",
                 fingerprint = profile?.keyFingerprint,
                 onDismiss = { showMyQrDialog = false }
-            )
-        }
-
-        if (showPairSheet) {
-            QrPairDialog(
-                myInviteCode = profile?.inviteCode ?: "...",
-                fingerprint = profile?.keyFingerprint,
-                isPairing = isPairing,
-                onScanQrClick = {
-                    showPairSheet = false
-                    launchQrScanner()
-                },
-                onDismiss = { showPairSheet = false },
-                onConfirmManualCode = { code ->
-                    onPairByCode(code) { showPairSheet = false }
-                }
             )
         }
     }
@@ -187,33 +179,19 @@ private fun VaultConversationList(
     profile: UserProfile?,
     conversationsState: UiState<List<Conversation>>,
     isPairing: Boolean,
+    isQrCardLocked: Boolean,
     snackbarHostState: SnackbarHostState,
+    onToggleQrCardLocked: () -> Unit,
     onOpenConversation: (Conversation) -> Unit,
     onOpenSelfVault: () -> Unit,
     onScanQrClick: () -> Unit,
     onShowMyQrClick: () -> Unit,
-    onAddContactClick: () -> Unit,
     onLockAndDisguise: () -> Unit
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onAddContactClick,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .testTag("add_contact_fab")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.QrCodeScanner,
-                    contentDescription = "Vincular contacto por QR"
-                )
-            }
-        }
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -289,65 +267,112 @@ private fun VaultConversationList(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            QrCodeImage(
-                                inviteCode = profile?.inviteCode ?: "...",
-                                size = 84.dp,
-                                contentDescription = "Toca para ampliar tu QR",
-                                modifier = Modifier.clickable(onClick = onShowMyQrClick)
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                Text(
-                                    text = "Vincular con QR",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Escanea el QR del otro celular o toca el tuyo para ampliarlo.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        onClick = onScanQrClick,
-                                        enabled = !isPairing,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("vault_scan_qr_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.QrCodeScanner,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
+                                QrCodeImage(
+                                    inviteCode = profile?.inviteCode ?: "...",
+                                    size = 84.dp,
+                                    contentDescription = if (isQrCardLocked) {
+                                        "QR bloqueado"
+                                    } else {
+                                        "Toca para ampliar tu QR"
+                                    },
+                                    modifier = Modifier
+                                        .alpha(if (isQrCardLocked) 0.55f else 1f)
+                                        .clickable(
+                                            enabled = !isQrCardLocked,
+                                            onClick = onShowMyQrClick
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Escanear")
-                                    }
-                                    OutlinedButton(
-                                        onClick = onShowMyQrClick,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("vault_show_qr_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.QrCode2,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Mi QR")
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Vincular con QR",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(end = 36.dp)
+                                    )
+                                    Text(
+                                        text = if (isQrCardLocked) {
+                                            "Bloqueado · Toca el check para desbloquear."
+                                        } else {
+                                            "Escanea el QR del otro celular o toca el tuyo para ampliarlo."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (isQrCardLocked) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = onScanQrClick,
+                                            enabled = !isPairing && !isQrCardLocked,
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("vault_scan_qr_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.QrCodeScanner,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Escanear")
+                                        }
+                                        OutlinedButton(
+                                            onClick = onShowMyQrClick,
+                                            enabled = !isQrCardLocked,
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("vault_show_qr_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.QrCode2,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Mi QR")
+                                        }
                                     }
                                 }
+                            }
+                            IconButton(
+                                onClick = onToggleQrCardLocked,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .testTag("qr_lock_toggle_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (isQrCardLocked) {
+                                        Icons.Rounded.CheckCircle
+                                    } else {
+                                        Icons.Rounded.RadioButtonUnchecked
+                                    },
+                                    contentDescription = if (isQrCardLocked) {
+                                        "Desbloquear controles de QR"
+                                    } else {
+                                        "Bloquear controles de QR"
+                                    },
+                                    tint = if (isQrCardLocked) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
                             }
                         }
                     }
@@ -418,7 +443,7 @@ private fun VaultConversationList(
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Button(
                                             onClick = onScanQrClick,
-                                            enabled = !isPairing,
+                                            enabled = !isPairing && !isQrCardLocked,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .heightIn(min = 48.dp)
@@ -481,7 +506,13 @@ private fun VaultConversationList(
                     }
                 }
 
-                item { Spacer(modifier = Modifier.height(80.dp)) }
+                item {
+                    Spacer(
+                        modifier = Modifier
+                            .height(24.dp)
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                    )
+                }
             }
         }
     }
@@ -532,26 +563,14 @@ private fun ConversationRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = peerName,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = timeLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (hasUnread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = peerName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -567,122 +586,32 @@ private fun ConversationRow(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (hasUnread) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .background(MaterialTheme.colorScheme.primary, CircleShape)
-                        )
-                    }
                 }
             }
+            if (hasUnread) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("unread_badge_${conversation.id}")
+                ) {
+                    Text(
+                        text = "Nuevo\nmensaje",
+                        color = MaterialTheme.colorScheme.onError,
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            Text(
+                text = timeLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (hasUnread) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
-}
-
-@Composable
-private fun QrPairDialog(
-    myInviteCode: String,
-    fingerprint: String?,
-    isPairing: Boolean,
-    onScanQrClick: () -> Unit,
-    onDismiss: () -> Unit,
-    onConfirmManualCode: (String) -> Unit
-) {
-    var showManual by remember { mutableStateOf(false) }
-    var codeInput by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Vincular contacto",
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                QrCodeImage(
-                    inviteCode = myInviteCode,
-                    size = 188.dp,
-                    contentDescription = "Mi código QR"
-                )
-                if (!fingerprint.isNullOrBlank()) {
-                    Text(
-                        text = "Huella: $fingerprint",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Button(
-                    onClick = onScanQrClick,
-                    enabled = !isPairing,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("pair_scan_qr_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.QrCodeScanner,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Escanear QR")
-                }
-
-                if (showManual) {
-                    OutlinedTextField(
-                        value = codeInput,
-                        onValueChange = { codeInput = it.uppercase().take(16) },
-                        label = { Text("Código manual (DT-XXXXXX)") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("pair_code_input")
-                    )
-                    OutlinedButton(
-                        onClick = { onConfirmManualCode(codeInput) },
-                        enabled = !isPairing && codeInput.isNotBlank(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("pair_code_confirm_button")
-                    ) {
-                        if (isPairing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text("Conectar")
-                        }
-                    }
-                } else {
-                    TextButton(
-                        onClick = { showManual = true },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text("¿Sin cámara? Usar código manual")
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) {
-                Text("Cerrar")
-            }
-        }
-    )
 }
