@@ -151,13 +151,9 @@ class VaultCryptoManager(private val appContext: Context) {
         }
     }
 
-    suspend fun getCustomPassphrase(uid: String, convId: String): String {
-        val prefs = appContext.vaultDataStore.data.first()
-        val enc = prefs[customSaltKey(uid, convId)] ?: return ""
-        val iv = prefs[customSaltIvKey(uid, convId)] ?: return ""
-        val plain = unwrapWithKeystore(enc, iv) ?: return ""
-        return String(plain, StandardCharsets.UTF_8)
-    }
+    // Ya no se usa clave extra: se ignora cualquiera guardada antes
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun getCustomPassphrase(uid: String, convId: String): String = ""
 
     fun deriveConversationKey(
         myPrivateKeyBase64: String,
