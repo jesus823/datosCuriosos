@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.detectTapGestures
 import android.Manifest
 import android.os.Build
 import android.os.SystemClock
@@ -132,7 +138,7 @@ fun DecoyFeedScreen(
     onInstallReady: (String, String, String, String) -> Unit,
     onDismissBanner: () -> Unit,
     onSecretUnlock: () -> Unit,
-    onQuickBusyReply: () -> Unit,
+    onQuickBusyReply: (Boolean) -> Unit,
     quickReplyStatus: QuickReplyStatus,
     onClearFeedback: () -> Unit,
     onSignOut: () -> Unit
@@ -328,7 +334,7 @@ private fun TodayFeedContent(
     onOpenConfig: () -> Unit,
     onDismissBanner: () -> Unit,
     onSecretUnlock: () -> Unit,
-    onQuickBusyReply: () -> Unit,
+    onQuickBusyReply: (Boolean) -> Unit,
     quickReplyStatus: QuickReplyStatus
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -522,12 +528,14 @@ private fun FeaturedFactHeroCard(
     onOpenDetail: () -> Unit,
     onToggleLike: () -> Unit,
     onSecretUnlock: () -> Unit,
-    onQuickBusyReply: () -> Unit,
+    onQuickBusyReply: (Boolean) -> Unit,
     quickReplyStatus: QuickReplyStatus
 ) {
     val previewPainter = if (LocalInspectionMode.current) painterResource(fact.imageRes) else null
     val haptics = LocalHapticFeedback.current
     var lastEmoticonTapMs by remember(fact.id) { mutableStateOf(0L) }
+    val emoticonScope = rememberCoroutineScope()
+    val currentOnQuickBusyReply by rememberUpdatedState(onQuickBusyReply)
 
     Surface(
         shape = RoundedCornerShape(26.dp),
@@ -636,22 +644,44 @@ private fun FeaturedFactHeroCard(
                         onSecretHoldCompleted = onSecretUnlock,
                         tagName = "hero_secret_thumb_button"
                     )
-                    IconButton(
-                        onClick = {
-                            val now = SystemClock.elapsedRealtime()
-                            if (lastEmoticonTapMs != 0L && now - lastEmoticonTapMs <= 450L) {
-                                lastEmoticonTapMs = 0L
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onQuickBusyReply()
-                            } else {
-                                lastEmoticonTapMs = now
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .testTag("hero_emoticon_button")
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onPress = {
+                                        val pressStart = SystemClock.elapsedRealtime()
+                                        var resetDone = false
+                                        val holdJob = emoticonScope.launch {
+                                            delay(3000L)
+                                            resetDone = true
+                                            lastEmoticonTapMs = 0L
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            currentOnQuickBusyReply(true)
+                                        }
+                                        val released = tryAwaitRelease()
+                                        holdJob.cancel()
+
+                                        val now = SystemClock.elapsedRealtime()
+                                        if (released && !resetDone && now - pressStart < 450L) {
+                                            if (lastEmoticonTapMs != 0L && now - lastEmoticonTapMs <= 450L) {
+                                                lastEmoticonTapMs = 0L
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                currentOnQuickBusyReply(false)
+                                            } else {
+                                                lastEmoticonTapMs = now
+                                            }
+                                        }
+                                    }
+                                )
                             }
-                        },
-                        modifier = Modifier.testTag("hero_emoticon_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.SentimentSatisfied,
                             contentDescription = "Reaccionar",
+                            modifier = Modifier.size(42.dp),
                             tint = when (quickReplyStatus) {
                                 QuickReplyStatus.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
                                 QuickReplyStatus.SENT -> Color(0xFFF44336)
