@@ -4,10 +4,12 @@ import androidx.annotation.DrawableRes
 import com.example.R
 import java.net.URL
 import java.net.HttpURLConnection
+import java.net.URLEncoder
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CancellationException
 
 data class CuriousFact(
     val id: String,
@@ -17,7 +19,8 @@ data class CuriousFact(
     val detail: String,
     val readMinutes: Int,
     @DrawableRes val imageRes: Int,
-    val baseLikes: Int
+    val baseLikes: Int,
+    val imageUrl: String? = null
 )
 
 object CuriousFactsCatalog {
@@ -152,52 +155,80 @@ object CuriousFactsCatalog {
     // Datos traídos de internet mientras la app está abierta
     private val onlineFacts = java.util.concurrent.ConcurrentHashMap<String, CuriousFact>()
 
-    private val images = listOf(
-        R.drawable.img_fact_space,
-        R.drawable.img_fact_ocean,
-        R.drawable.img_fact_science,
-        R.drawable.img_fact_history
+    const val USER_AGENT = "DatoDia/1.0 (https://github.com/jesus823/datosCuriosos)"
+
+    private val images = mapOf(
+        "Espacio" to R.drawable.img_fact_space,
+        "Naturaleza" to R.drawable.img_fact_ocean,
+        "Ciencia" to R.drawable.img_fact_science,
+        "Historia" to R.drawable.img_fact_history
     )
 
-    /** Artículo al azar de Wikipedia en español. Sin internet usa los datos guardados. */
-    suspend fun onlineFact(): CuriousFact = withContext(Dispatchers.IO) {
+    // En cada consulta se elige un tema al azar dentro de la categoría
+    private val topics = mapOf(
+        "Espacio" to listOf("galaxia", "exoplaneta", "asteroide", "nebulosa", "cometa astronomía", "sonda espacial", "luna planeta"),
+        "Naturaleza" to listOf("especie mamífero", "especie ave", "especie pez", "especie insecto", "planta flor", "volcán", "parque nacional"),
+        "Ciencia" to listOf("elemento químico", "mineral", "física fenómeno", "biología célula", "invento", "matemáticas teorema"),
+        "Historia" to listOf("imperio antiguo", "civilización arqueología", "batalla siglo", "faraón", "castillo medieval", "monumento histórico")
+    )
+
+    /** Varios artículos al azar de Wikipedia en español, cada uno con su foto. */
+    suspend fun onlineBatch(category: String): List<CuriousFact> = coroutineScope {
+        val wanted = if (category in topics) listOf(category) else topics.keys.toList()
+        val perCategory = if (wanted.size == 1) 20 else 6
+        wanted.map { async(Dispatchers.IO) { search(it, perCategory) } }
+            .awaitAll()
+            .flatten()
+            .distinctBy { it.id }
+            .shuffled()
+    }
+
+    private fun search(category: String, limit: Int): List<CuriousFact> = try {
+        val topic = URLEncoder.encode(topics.getValue(category).random(), "UTF-8")
+        val connection = URL(
+            "https://es.wikipedia.org/w/api.php?action=query&format=json&formatversion=2" +
+                "&generator=search&gsrsearch=$topic&gsrsort=random&gsrlimit=$limit" +
+                "&prop=extracts%7Cpageimages&exintro=1&explaintext=1&exlimit=$limit" +
+                "&piprop=thumbnail&pithumbsize=960"
+        ).openConnection() as HttpURLConnection
         try {
-            var result: CuriousFact? = null
-            var attempts = 0
-            // Se descartan artículos demasiado cortos
-            while (result == null && attempts < 4) {
-                attempts++
-                val connection = URL("https://es.wikipedia.org/api/rest_v1/page/random/summary")
-                    .openConnection() as HttpURLConnection
-                try {
-                    connection.connectTimeout = 5000
-                    connection.readTimeout = 5000
-                    connection.useCaches = false
-                    connection.setRequestProperty("User-Agent", "DatoDia/1.0 (https://github.com/jesus823/datosCuriosos)")
-                    val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                    val text = json.optString("extract")
-                    if (text.length >= 200) {
-                        result = CuriousFact(
-                            id = "wk_${json.getLong("pageid")}",
-                            category = "Wikipedia",
-                            title = json.getString("title"),
-                            summary = text.take(160).substringBeforeLast(' ') + "…",
-                            detail = "$text\n\nFuente: Wikipedia (CC BY-SA)",
-                            readMinutes = 1,
-                            imageRes = images.random(),
-                            baseLikes = (100..400).random()
-                        )
-                    }
-                } finally {
-                    connection.disconnect()
-                }
+            connection.connectTimeout = 8000
+            connection.readTimeout = 8000
+            connection.useCaches = false
+            connection.setRequestProperty("User-Agent", USER_AGENT)
+            val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            val pages = json.optJSONObject("query")?.optJSONArray("pages")
+            (0 until (pages?.length() ?: 0)).mapNotNull { i ->
+                val page = pages!!.getJSONObject(i)
+                val text = page.optString("extract").trim()
+                val image = page.optJSONObject("thumbnail")?.optString("source").orEmpty()
+                // Solo artículos con foto y con texto suficiente
+                if (text.length < 200 || image.isBlank()) return@mapNotNull null
+                CuriousFact(
+                    id = "wk_${page.getLong("pageid")}",
+                    category = category,
+                    title = page.getString("title"),
+                    summary = text.take(160).substringBeforeLast(' ') + "…",
+                    detail = "${text.take(1500)}${if (text.length > 1500) "…" else ""}\n\nFuente: Wikipedia (CC BY-SA)",
+                    readMinutes = 1,
+                    imageRes = images.getValue(category),
+                    baseLikes = (100..400).random(),
+                    imageUrl = image
+                ).also { onlineFacts[it.id] = it }
             }
-            result?.also { onlineFacts[it.id] = it } ?: randomFact()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            randomFact()
+        } finally {
+            connection.disconnect()
         }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private val featuredPool = java.util.concurrent.ConcurrentLinkedQueue<CuriousFact>()
+
+    /** Dato destacado. Sin internet usa los datos guardados. */
+    suspend fun onlineFact(): CuriousFact {
+        if (featuredPool.isEmpty()) featuredPool.addAll(onlineBatch(topics.keys.random()))
+        return featuredPool.poll() ?: randomFact()
     }
 
     // Baraja: no repite ningún dato hasta haberlos mostrado todos
