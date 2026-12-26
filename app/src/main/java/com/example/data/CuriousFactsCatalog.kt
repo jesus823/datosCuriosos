@@ -2,6 +2,12 @@ package com.example.data
 
 import androidx.annotation.DrawableRes
 import com.example.R
+import java.net.URL
+import java.net.HttpURLConnection
+import org.json.JSONObject
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 
 data class CuriousFact(
     val id: String,
@@ -141,7 +147,58 @@ object CuriousFactsCatalog {
     )
 
     fun factById(id: String?): CuriousFact =
-        allFacts.firstOrNull { it.id == id } ?: allFacts.first()
+        id?.let { onlineFacts[it] } ?: allFacts.firstOrNull { it.id == id } ?: allFacts.first()
+
+    // Datos traídos de internet mientras la app está abierta
+    private val onlineFacts = java.util.concurrent.ConcurrentHashMap<String, CuriousFact>()
+
+    private val images = listOf(
+        R.drawable.img_fact_space,
+        R.drawable.img_fact_ocean,
+        R.drawable.img_fact_science,
+        R.drawable.img_fact_history
+    )
+
+    /** Artículo al azar de Wikipedia en español. Sin internet usa los datos guardados. */
+    suspend fun onlineFact(): CuriousFact = withContext(Dispatchers.IO) {
+        try {
+            var result: CuriousFact? = null
+            var attempts = 0
+            // Se descartan artículos demasiado cortos
+            while (result == null && attempts < 4) {
+                attempts++
+                val connection = URL("https://es.wikipedia.org/api/rest_v1/page/random/summary")
+                    .openConnection() as HttpURLConnection
+                try {
+                    connection.connectTimeout = 5000
+                    connection.readTimeout = 5000
+                    connection.useCaches = false
+                    connection.setRequestProperty("User-Agent", "DatoDia/1.0 (https://github.com/jesus823/datosCuriosos)")
+                    val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                    val text = json.optString("extract")
+                    if (text.length >= 200) {
+                        result = CuriousFact(
+                            id = "wk_${json.getLong("pageid")}",
+                            category = "Wikipedia",
+                            title = json.getString("title"),
+                            summary = text.take(160).substringBeforeLast(' ') + "…",
+                            detail = "$text\n\nFuente: Wikipedia (CC BY-SA)",
+                            readMinutes = 1,
+                            imageRes = images.random(),
+                            baseLikes = (100..400).random()
+                        )
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            }
+            result?.also { onlineFacts[it.id] = it } ?: randomFact()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            randomFact()
+        }
+    }
 
     // Baraja: no repite ningún dato hasta haberlos mostrado todos
     private val pendingFacts = ArrayDeque<CuriousFact>()
