@@ -213,15 +213,6 @@ fun DecoyFeedScreen(
         gesturesEnabled = drawerState.isOpen,
         drawerContent = {
             ModalDrawerSheet {
-                NavigationDrawerItem(
-                    label = { Text("Otro dato curioso") },
-                    icon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
-                    selected = false,
-                    onClick = {
-                        onNextFact()
-                        drawerScope.launch { drawerState.close() }
-                    }
-                )
                 ProfileContent(
                             profile = profile,
                             notificationsEnabled = notificationsEnabled,
