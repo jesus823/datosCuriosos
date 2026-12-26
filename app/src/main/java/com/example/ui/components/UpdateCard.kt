@@ -137,11 +137,6 @@ fun AppUpdateCard(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
-                            Text(
-                                text = updateResult.releaseNotes,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f)
-                            )
                             if (updateResult.apkDownloadUrl != null) {
                                 Button(
                                     onClick = {
@@ -170,36 +165,12 @@ fun AppUpdateCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
                                 )
-                                TextButton(
-                                    onClick = {
-                                        val safeUrl = AppUpdateChecker.sanitizeGitHubUrl(updateResult.releaseUrl)
-                                            ?: return@TextButton
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, safeUrl.toUri()))
-                                    },
-                                    modifier = Modifier.heightIn(min = 48.dp)
-                                ) {
-                                    Text("Ver en GitHub")
-                                }
                             } else {
-                                Button(
-                                    onClick = {
-                                        val safeUrl = AppUpdateChecker.sanitizeGitHubUrl(updateResult.releaseUrl)
-                                            ?: return@Button
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, safeUrl.toUri()))
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .testTag("download_update_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Download,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Abrir Releases en GitHub")
-                                }
+                                Text(
+                                    text = "La descarga aún no está lista. Intenta en unos minutos.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
                             }
                         }
                     }
