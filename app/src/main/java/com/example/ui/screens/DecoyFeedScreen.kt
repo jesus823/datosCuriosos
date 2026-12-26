@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.DrawerValue
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.compose.ui.input.pointer.pointerInput
@@ -166,110 +171,27 @@ fun DecoyFeedScreen(
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isWide = maxWidth >= 600.dp
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val drawerScope = rememberCoroutineScope()
+    BackHandler(enabled = drawerState.isOpen) {
+        drawerScope.launch { drawerState.close() }
+    }
 
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                if (!isWide) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        tonalElevation = 3.dp,
-                        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
-                    ) {
-                        NavigationBarItem(
-                            selected = selectedTab == 0,
-                            onClick = { onSelectTab(0) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selectedTab == 0) Icons.Rounded.Lightbulb else Icons.Outlined.Lightbulb,
-                                    contentDescription = "Hoy"
-                                )
-                            },
-                            label = { Text("Hoy") },
-                            modifier = Modifier.testTag("nav_today")
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == 1,
-                            onClick = { onSelectTab(1) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selectedTab == 1) Icons.Rounded.Settings else Icons.Outlined.Settings,
-                                    contentDescription = "Config"
-                                )
-                            },
-                            label = { Text("Config") },
-                            modifier = Modifier.testTag("nav_profile")
-                        )
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = drawerState.isOpen,
+        drawerContent = {
+            ModalDrawerSheet {
+                NavigationDrawerItem(
+                    label = { Text("Otro dato curioso") },
+                    icon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                    selected = false,
+                    onClick = {
+                        onNextFact()
+                        drawerScope.launch { drawerState.close() }
                     }
-                }
-            }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (isWide) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .windowInsetsPadding(WindowInsets.statusBars)
-                    ) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        NavigationRailItem(
-                            selected = selectedTab == 0,
-                            onClick = { onSelectTab(0) },
-                            icon = {
-                                Icon(
-                                    if (selectedTab == 0) Icons.Rounded.Lightbulb else Icons.Outlined.Lightbulb,
-                                    contentDescription = "Hoy"
-                                )
-                            },
-                            label = { Text("Hoy") }
-                        )
-                        NavigationRailItem(
-                            selected = selectedTab == 1,
-                            onClick = { onSelectTab(1) },
-                            icon = {
-                                Icon(
-                                    if (selectedTab == 1) Icons.Rounded.Settings else Icons.Outlined.Settings,
-                                    contentDescription = "Config"
-                                )
-                            },
-                            label = { Text("Config") }
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                ) {
-                    when (selectedTab) {
-                        0 -> TodayFeedContent(
-                            featuredFact = featuredFact,
-                            selectedCategory = selectedCategory,
-                            likedFactIds = likedFactIds,
-                            hasNewCoverBanner = hasNewCoverBanner,
-                            onSelectCategory = onSelectCategory,
-                            onNextFact = onNextFact,
-                            onOpenDetail = onOpenFactDetail,
-                            onToggleLike = onToggleLike,
-                            onOpenConfig = { onSelectTab(1) },
-                            onDismissBanner = onDismissBanner,
-                            onSecretUnlock = onSecretUnlock,
-                            onQuickBusyReply = onQuickBusyReply,
-                            quickReplyStatus = quickReplyStatus
-                        )
-
-                        else -> ProfileContent(
+                )
+                ProfileContent(
                             profile = profile,
                             notificationsEnabled = notificationsEnabled,
                             onToggleNotifications = { enable ->
@@ -296,8 +218,36 @@ fun DecoyFeedScreen(
                             onInstallReady = onInstallReady,
                             onSignOut = onSignOut
                         )
-                    }
-                }
+            }
+        }
+    ) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+            ) {
+                TodayFeedContent(
+                            featuredFact = featuredFact,
+                            selectedCategory = selectedCategory,
+                            likedFactIds = likedFactIds,
+                            hasNewCoverBanner = hasNewCoverBanner,
+                            onSelectCategory = onSelectCategory,
+                            onNextFact = onNextFact,
+                            onOpenDetail = onOpenFactDetail,
+                            onToggleLike = onToggleLike,
+                            onOpenConfig = { drawerScope.launch { drawerState.open() } },
+                            onDismissBanner = onDismissBanner,
+                            onSecretUnlock = onSecretUnlock,
+                            onQuickBusyReply = onQuickBusyReply,
+                            quickReplyStatus = quickReplyStatus
+                        )
             }
         }
     }
@@ -337,7 +287,6 @@ private fun TodayFeedContent(
     onQuickBusyReply: (Boolean) -> Unit,
     quickReplyStatus: QuickReplyStatus
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
     val filteredFacts = remember(selectedCategory, featuredFact.id) {
         CuriousFactsCatalog.allFacts.filter {
             it.id != featuredFact.id && (selectedCategory == "Todos" || it.category == selectedCategory)
@@ -369,48 +318,15 @@ private fun TodayFeedContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Box {
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.testTag("header_menu_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Menu,
-                            contentDescription = "Menú",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Otro dato curioso") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onNextFact()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Config") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Settings,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onOpenConfig()
-                            }
-                        )
-                    }
+                IconButton(
+                    onClick = onOpenConfig,
+                    modifier = Modifier.testTag("header_menu_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Menu,
+                        contentDescription = "Menú",
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
                 }
             }
         }
