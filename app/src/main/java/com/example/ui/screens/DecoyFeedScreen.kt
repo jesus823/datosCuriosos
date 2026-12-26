@@ -959,8 +959,52 @@ private fun ProfileContent(
         }
 
         item {
+            var confirmSignOut by remember { mutableStateOf(false) }
+            if (confirmSignOut) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { confirmSignOut = false },
+                    shape = RoundedCornerShape(28.dp),
+                    icon = {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.errorContainer)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(32.dp)
+                            )
+                        }
+                    },
+                    title = { Text("¿Cerrar sesión?") },
+                    text = { Text("¿Estás seguro de que quieres cerrar sesión?") },
+                    confirmButton = {
+                        androidx.compose.material3.Button(
+                            onClick = {
+                                confirmSignOut = false
+                                onSignOut()
+                            },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            )
+                        ) {
+                            Text("Aceptar")
+                        }
+                    },
+                    dismissButton = {
+                        OutlinedButton(onClick = { confirmSignOut = false }) {
+                            Text("Cancelar")
+                        }
+                    }
+                )
+            }
             OutlinedButton(
-                onClick = onSignOut,
+                onClick = { confirmSignOut = true },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("sign_out_button")
