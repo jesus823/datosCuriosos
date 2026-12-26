@@ -28,10 +28,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.crypto.SecretKey
+
+enum class QuickReplyStatus { IDLE, SENT, READ }
 
 class VaultViewModel(
     private val appContext: Context,
@@ -452,6 +456,10 @@ class VaultViewModel(
         }
     }
 
+    private val _quickReplyStatus = MutableStateFlow(QuickReplyStatus.IDLE)
+    val quickReplyStatus: StateFlow<QuickReplyStatus> = _quickReplyStatus.asStateFlow()
+
+    private var quickReplyJob: Job? = null
     private var lastQuickReplyAtMillis = 0L
 
     fun sendQuickBusyReply() {
@@ -467,7 +475,9 @@ class VaultViewModel(
             ?: return
 
         lastQuickReplyAtMillis = now
-        viewModelScope.launch {
+        quickReplyJob?.cancel()
+        _quickReplyStatus.value = QuickReplyStatus.IDLE
+        quickReplyJob = viewModelScope.launch {
             val savedPass = cryptoManager.getCustomPassphrase(currentUserId, target.id)
             val secretKey = buildSecretKey(target, savedPass)
             if (secretKey == null) {
@@ -481,7 +491,16 @@ class VaultViewModel(
                 ciphertextBase64 = encrypted.ciphertextBase64,
                 ivBase64 = encrypted.ivBase64,
                 coverFact = coverFact
-            ).onFailure { err ->
+            ).onSuccess { messageId ->
+                // Azul: el mensaje ya se envió
+                _quickReplyStatus.value = QuickReplyStatus.SENT
+                // Rojo: esperamos a que la otra persona lo lea
+                repository.observeMessages(target.id, currentUserId)
+                    .filter { list -> list.any { it.id == messageId && it.readByPeer } }
+                    .take(1)
+                    .catch { error -> Log.w(TAG, "Quick reply status error", error) }
+                    .collect { _quickReplyStatus.value = QuickReplyStatus.READ }
+            }.onFailure { err ->
                 Log.w(TAG, "Quick reply failed: ${err.message}")
             }
         }
