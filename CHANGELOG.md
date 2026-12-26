@@ -1,5 +1,8 @@
 # Historial de versiones — DatoDía
 
+## Versión 1.5 (versionCode 6)
+- Se renombró la pestaña y el título **Perfil** por **Config**, con ícono de configuración.
+
 ## Versión 1.4 (versionCode 5)
 - Se agregó verificación alternativa contra la rama `main` de GitHub cuando aún no existe un Release publicado, evitando el mensaje confuso de «repositorio privado».
 - Se añadió flujo automático de **GitHub Actions** (`.github/workflows/release.yml`) para compilar y publicar cada Release automáticamente al subir cambios al repositorio.

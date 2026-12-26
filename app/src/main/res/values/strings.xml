@@ -4,5 +4,5 @@
     <string name="notification_channel_desc">Aviso cuando recibes un nuevo dato curioso para leer.</string>
     <string name="decoy_tagline">Tu dosis diaria de asombro</string>
     <string name="tab_today">Hoy</string>
-    <string name="tab_profile">Perfil</string>
+    <string name="tab_profile">Config</string>
 </resources>

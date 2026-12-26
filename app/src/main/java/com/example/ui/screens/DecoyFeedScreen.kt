@@ -42,7 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -50,9 +50,9 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -180,11 +180,11 @@ fun DecoyFeedScreen(
                             onClick = { onSelectTab(1) },
                             icon = {
                                 Icon(
-                                    imageVector = if (selectedTab == 1) Icons.Rounded.Person else Icons.Outlined.Person,
-                                    contentDescription = "Perfil"
+                                    imageVector = if (selectedTab == 1) Icons.Rounded.Settings else Icons.Outlined.Settings,
+                                    contentDescription = "Config"
                                 )
                             },
-                            label = { Text("Perfil") },
+                            label = { Text("Config") },
                             modifier = Modifier.testTag("nav_profile")
                         )
                     }
@@ -220,11 +220,11 @@ fun DecoyFeedScreen(
                             onClick = { onSelectTab(1) },
                             icon = {
                                 Icon(
-                                    if (selectedTab == 1) Icons.Rounded.Person else Icons.Outlined.Person,
-                                    contentDescription = "Perfil"
+                                    if (selectedTab == 1) Icons.Rounded.Settings else Icons.Outlined.Settings,
+                                    contentDescription = "Config"
                                 )
                             },
-                            label = { Text("Perfil") }
+                            label = { Text("Config") }
                         )
                     }
                 }
@@ -696,7 +696,7 @@ private fun ProfileContent(
     ) {
         item {
             Text(
-                text = "Perfil de lector",
+                text = "Config",
                 style = MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onBackground
             )
