@@ -168,6 +168,8 @@ class VaultViewModel(
     init {
         // Un dato nuevo cada vez que se abre la app
         nextRandomFact()
+        // Borra copias descifradas de sesiones anteriores
+        File(appContext.cacheDir, "adjuntos").deleteRecursively()
         viewModelScope.launch {
             AppUpdateChecker.cleanupCachedUpdates(appContext)
             val keys = cryptoManager.getOrCreateIdentityKeys(currentUserId)
@@ -591,9 +593,62 @@ class VaultViewModel(
         }
     }
 
-    fun deleteMessage(messageId: String) {
+    // El selector o la cámara ya volvieron: se reactiva el bloqueo automático
+    fun allowAutoLock() {
+        skipNextAutoLock = false
+    }
+
+    fun sendFile(uri: android.net.Uri) {
+        val conv = _activeConversation.value ?: return
+        val passphrase = _activeCustomPassphrase.value
+        viewModelScope.launch {
+            val key = buildSecretKey(conv, passphrase) ?: return@launch
+            _feedbackMessage.value = "Enviando archivo…"
+            try {
+                val file = FileTransfer.upload(appContext, uri, conv.id, currentUserId, key, cryptoManager)
+                val encrypted = cryptoManager.encryptMessage(file.toMessage(), key)
+                repository.sendEncryptedMessage(
+                    conversation = conv,
+                    ciphertextBase64 = encrypted.ciphertextBase64,
+                    ivBase64 = encrypted.ivBase64,
+                    coverFact = CuriousFactsCatalog.randomFact()
+                ).getOrThrow()
+                _feedbackMessage.value = "Archivo enviado."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "File send failed", e)
+                _feedbackMessage.value = e.message ?: "No se pudo enviar el archivo."
+            }
+        }
+    }
+
+    fun openFile(file: Attachment, onReady: (File) -> Unit) {
         val conv = _activeConversation.value ?: return
         viewModelScope.launch {
+            val key = buildSecretKey(conv, _activeCustomPassphrase.value) ?: return@launch
+            try {
+                val local = FileTransfer.download(appContext, conv.id, file, key, cryptoManager)
+                // Si ya saliste del chat no se abre nada
+                if (_isVaultUnlocked.value && _activeConversation.value?.id == conv.id) onReady(local)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "File open failed", e)
+                _feedbackMessage.value = "No se pudo abrir el archivo."
+            }
+        }
+    }
+
+    fun deleteMessage(messageId: String) {
+        val conv = _activeConversation.value ?: return
+        val file = (_messagesState.value as? UiState.Success)?.data
+            ?.firstOrNull { it.id == messageId }
+            ?.let { Attachment.parse(it.plaintext) }
+        viewModelScope.launch {
+            if (file != null) {
+                runCatching { FileTransfer.delete(appContext, conv.id, file) }
+            }
             repository.deleteOwnMessage(conv.id, messageId)
                 .onFailure {
                     _feedbackMessage.value = "No se pudo eliminar el mensaje."
