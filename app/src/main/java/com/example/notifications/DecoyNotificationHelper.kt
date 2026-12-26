@@ -4,6 +4,10 @@ import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.AlarmManager
+import android.content.BroadcastReceiver
+import com.example.data.CuriousFactsCatalog
+import com.google.firebase.auth.FirebaseAuth
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -46,6 +50,7 @@ object DecoyNotificationHelper {
 
     const val EXTRA_FACT_ID = "extra_cover_fact_id"
     private const val NOTIFICATION_BASE_ID = 4100
+    private const val REMINDER_MILLIS = 5 * 60 * 1000L
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -58,6 +63,7 @@ object DecoyNotificationHelper {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = context.getString(R.string.notification_channel_desc)
+                setShowBadge(true)
                 enableVibration(vibration)
                 if (vibration) vibrationPattern = VIBRATION
                 if (sound) {
@@ -76,6 +82,30 @@ object DecoyNotificationHelper {
             (OLD_CHANNELS + others).filter { it != id }.forEach { manager.deleteNotificationChannel(it) }
             manager.createNotificationChannel(channel)
         }
+    }
+
+    private fun reminderIntent(context: Context) = PendingIntent.getBroadcast(
+        context,
+        0,
+        Intent(context, UnreadReminderReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    // Programa el siguiente aviso si no hay uno en espera
+    fun scheduleReminder(context: Context) {
+        val now = System.currentTimeMillis()
+        if (prefs(context).getLong("next_reminder", 0L) > now) return
+        val at = now + REMINDER_MILLIS
+        prefs(context).edit().putLong("next_reminder", at).apply()
+        context.getSystemService(AlarmManager::class.java)
+            ?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, reminderIntent(context))
+    }
+
+    // Mensaje leído: se cancela el recordatorio y se quita el aviso (y el punto)
+    fun cancelReminder(context: Context) {
+        prefs(context).edit().remove("next_reminder").apply()
+        context.getSystemService(AlarmManager::class.java)?.cancel(reminderIntent(context))
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_BASE_ID)
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -115,16 +145,27 @@ object DecoyNotificationHelper {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(if (isSoundEnabled(context)) NotificationCompat.DEFAULT_SOUND else 0)
             .setVibrate(if (isVibrationEnabled(context)) VIBRATION else longArrayOf(0))
+            .setNumber(1)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
 
-        val id = NOTIFICATION_BASE_ID + (fact.id.hashCode().and(0xFF))
+        val id = NOTIFICATION_BASE_ID
         try {
             NotificationManagerCompat.from(context).notify(id, notification)
         } catch (_: SecurityException) {
             // Permission revoked between check and post
         }
+    }
+}
+
+class UnreadReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        val pending = context.getSharedPreferences("pending_reads_$uid", Context.MODE_PRIVATE)
+        if (pending.all.isEmpty()) return
+        DecoyNotificationHelper.showCuriousFactNotification(context, CuriousFactsCatalog.randomFact())
+        DecoyNotificationHelper.scheduleReminder(context)
     }
 }
