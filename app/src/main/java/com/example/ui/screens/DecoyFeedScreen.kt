@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -51,7 +52,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -110,6 +110,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.ui.QuickReplyStatus
 import com.example.BuildConfig
+import com.example.R
 import com.example.data.CuriousFact
 import com.example.data.CuriousFactsCatalog
 import com.example.data.UserProfile
@@ -631,15 +632,16 @@ private fun FeaturedFactHeroCard(
                                 )
                             }
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.SentimentSatisfied,
+                        Image(
+                            painter = painterResource(
+                                when (quickReplyStatus) {
+                                    QuickReplyStatus.IDLE -> R.drawable.emo_papiro
+                                    QuickReplyStatus.SENT -> R.drawable.emo_esperando
+                                    QuickReplyStatus.READ -> R.drawable.emo_leido
+                                }
+                            ),
                             contentDescription = "Reaccionar",
-                            modifier = Modifier.size(42.dp),
-                            tint = when (quickReplyStatus) {
-                                QuickReplyStatus.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
-                                QuickReplyStatus.SENT -> Color(0xFFF44336)
-                                QuickReplyStatus.READ -> Color(0xFF2196F3)
-                            }
+                            modifier = Modifier.size(52.dp)
                         )
                     }
                 }
