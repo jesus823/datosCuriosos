@@ -112,15 +112,38 @@ class VaultViewModel(
         val cutoff = conversation.lastMessageAt?.toDate()?.time ?: System.currentTimeMillis()
         hiddenPrefs.edit().putLong(conversation.id, cutoff).apply()
         _hiddenChats.value = _hiddenChats.value + (conversation.id to cutoff)
+        // El contacto se queda en la lista, solo se vacía el chat
+        viewModelScope.launch { repository.markConversationRead(conversation) }
+    }
+
+    // Nombres personalizados, guardados solo en este teléfono
+    private val namePrefs = appContext.getSharedPreferences("chat_names_$currentUserId", Context.MODE_PRIVATE)
+    private val _chatNames = MutableStateFlow(
+        namePrefs.all.mapValues { it.value.toString() }
+    )
+
+    fun renameConversation(conversation: Conversation, newName: String) {
+        val name = newName.trim().take(60)
+        namePrefs.edit().apply {
+            if (name.isEmpty()) remove(conversation.id) else putString(conversation.id, name)
+        }.apply()
+        _chatNames.value = if (name.isEmpty()) {
+            _chatNames.value - conversation.id
+        } else {
+            _chatNames.value + (conversation.id to name)
+        }
     }
 
     val conversationsState: StateFlow<UiState<List<Conversation>>> =
         repository.observeConversations(currentUserId)
-            .combine(_hiddenChats) { chats, hidden ->
-                chats.filter { chat ->
-                    val cutoff = hidden[chat.id]
-                    !chat.isSelfVault() &&
-                        (cutoff == null || (chat.lastMessageAt?.toDate()?.time ?: 0L) > cutoff)
+            .combine(_chatNames) { chats, names ->
+                chats.filter { !it.isSelfVault() }.map { chat ->
+                    val name = names[chat.id]
+                    when {
+                        name == null -> chat
+                        chat.creatorUid == currentUserId -> chat.copy(peerName = name)
+                        else -> chat.copy(creatorName = name)
+                    }
                 }
             }
             .map<List<Conversation>, UiState<List<Conversation>>> { conversations ->
