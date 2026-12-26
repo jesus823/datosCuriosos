@@ -1,5 +1,12 @@
 # Historial de versiones — DatoDía
 
+## Versión 1.10 (versionCode 11)
+- Actualizador ajustado exactamente a la especificación completa:
+  - Archivos fijos `cacheDir/updates/update.apk.part` → `update.apk` (cero acumulación en *Descargas*).
+  - Validación de cabecera ZIP/APK (`0x50 0x4B 0x03 0x04`), verificación de `packageName` con `getPackageArchiveInfo`, hosts de GitHub estrictos en hasta 5 redirecciones y eliminación inmediata de `update.apk.part` ante cancelación o error.
+  - Verificación de ruta canónica dentro de `cacheDir/updates/` y configuración `@xml/file_paths` (`apk_updates`).
+  - Limpieza automática de `cacheDir/updates/` al iniciar la app y cuando ya está actualizada.
+
 ## Versión 1.9 (versionCode 10)
 - Actualizador integrado dentro de la app (estilo *Nacho Carros*): descarga el APK desde GitHub Releases en la caché privada temporal (`cacheDir/updates/`) con barra de progreso en vivo, abre el instalador de Android mediante `FileProvider` y **borra automáticamente el archivo temporal** al iniciar la nueva versión (sin llenar la carpeta *Descargas*).
 - Etiqueta de versión y títulos de GitHub Releases ahora muestran el formato `v1.9 (build 10)`.

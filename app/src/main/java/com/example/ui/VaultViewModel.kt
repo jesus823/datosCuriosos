@@ -218,6 +218,9 @@ class VaultViewModel(
             val result = AppUpdateChecker.checkLatestRelease(
                 currentVersionName = BuildConfig.VERSION_NAME
             )
+            if (result is UpdateCheckResult.UpToDate) {
+                AppUpdateChecker.cleanupCachedUpdates(appContext)
+            }
             _updateCheckResult.value = result
         }
     }

@@ -2,15 +2,18 @@ package com.example.updates
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URI
@@ -53,18 +56,22 @@ object AppUpdateChecker {
     const val FIXED_REPO_SLUG = "jesus823/datosCuriosos"
     private val repoPattern = Regex("^[A-Za-z0-9_.-]{1,64}/[A-Za-z0-9_.-]{1,100}$")
     private val allowedDownloadHosts = setOf(
+        "api.github.com",
         "github.com",
         "www.github.com",
         "objects.githubusercontent.com",
-        "release-assets.githubusercontent.com"
+        "release-assets.githubusercontent.com",
+        "codeload.github.com"
     )
+    private val zipMagicHeader = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
     private const val TIMEOUT_MS = 10_000
     private const val DOWNLOAD_TIMEOUT_MS = 30_000
     private const val MAX_RESPONSE_BYTES = 65_536
     private const val MAX_APK_BYTES = 150L * 1024L * 1024L
     private const val MAX_REDIRECTS = 5
     private const val UPDATES_CACHE_DIR = "updates"
-    private const val UPDATE_APK_NAME = "DatoDia-update.apk"
+    private const val UPDATE_APK_NAME = "update.apk"
+    private const val UPDATE_PART_NAME = "update.apk.part"
 
     suspend fun checkLatestRelease(
         currentVersionName: String,
@@ -135,10 +142,12 @@ object AppUpdateChecker {
         val initialSafe = sanitizeDownloadUrl(apkUrl)
             ?: return@withContext Result.failure(IllegalArgumentException("URL de descarga no válida."))
 
-        cleanupCachedUpdates(context)
         val updatesDir = File(context.cacheDir, UPDATES_CACHE_DIR).apply { mkdirs() }
         val targetFile = File(updatesDir, UPDATE_APK_NAME)
-        val tempFile = File(updatesDir, "$UPDATE_APK_NAME.part")
+        val tempFile = File(updatesDir, UPDATE_PART_NAME)
+
+        // Delete any leftover temp file before starting
+        if (tempFile.exists()) tempFile.delete()
 
         var currentUrl = initialSafe
         var connection: HttpURLConnection? = null
@@ -212,12 +221,32 @@ object AppUpdateChecker {
                 }
             }
 
+            // Validation (b): Verify ZIP/APK magic header (0x50 0x4B 0x03 0x04)
+            if (!hasValidApkMagicHeader(tempFile)) {
+                tempFile.delete()
+                return@withContext Result.failure(
+                    SecurityException("El archivo descargado no es un APK válido.")
+                )
+            }
+
+            // Validation (c): Verify packageName matches this app exactly
+            if (!hasMatchingPackageName(context, tempFile)) {
+                tempFile.delete()
+                return@withContext Result.failure(
+                    SecurityException("El paquete del APK no coincide con ${context.packageName}.")
+                )
+            }
+
+            // Replace previous update.apk atomically with the validated update.apk.part
             if (targetFile.exists()) targetFile.delete()
             if (!tempFile.renameTo(targetFile)) {
                 tempFile.copyTo(targetFile, overwrite = true)
                 tempFile.delete()
             }
             Result.success(targetFile)
+        } catch (cancel: CancellationException) {
+            tempFile.delete()
+            throw cancel
         } catch (e: Exception) {
             tempFile.delete()
             Result.failure(e)
@@ -226,11 +255,48 @@ object AppUpdateChecker {
         }
     }
 
+    private fun hasValidApkMagicHeader(file: File): Boolean {
+        if (!file.exists() || file.length() < zipMagicHeader.size) return false
+        return try {
+            val header = ByteArray(zipMagicHeader.size)
+            FileInputStream(file).use { input ->
+                val read = input.read(header)
+                read == zipMagicHeader.size && header.contentEquals(zipMagicHeader)
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hasMatchingPackageName(context: Context, apkFile: File): Boolean {
+        return try {
+            val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageArchiveInfo(
+                    apkFile.absolutePath,
+                    PackageManager.PackageInfoFlags.of(0L)
+                )
+            } else {
+                context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+            }
+            archiveInfo?.packageName == context.packageName
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun launchApkInstaller(context: Context, apkFile: File): InstallLaunchResult {
         if (!apkFile.exists()) {
             return InstallLaunchResult.Failed("El archivo temporal ya no existe. Descárgalo de nuevo.")
         }
         return try {
+            // Verify canonical path is strictly inside cacheDir/updates/
+            val updatesDirCanonical = File(context.cacheDir, UPDATES_CACHE_DIR).canonicalPath + File.separator
+            val apkCanonical = apkFile.canonicalPath
+            if (!apkCanonical.startsWith(updatesDirCanonical)) {
+                return InstallLaunchResult.Failed("Ruta de archivo de actualización no autorizada.")
+            }
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                 !context.packageManager.canRequestPackageInstalls()
             ) {
@@ -358,7 +424,7 @@ object AppUpdateChecker {
                 val asset = assets.optJSONObject(i) ?: continue
                 val name = asset.optString("name", "")
                 if (name.endsWith(".apk", ignoreCase = true)) {
-                    val candidate = sanitizeGitHubUrl(asset.optString("browser_download_url", ""))
+                    val candidate = sanitizeDownloadUrl(asset.optString("browser_download_url", ""))
                     if (candidate != null) {
                         apkUrl = candidate
                         break
