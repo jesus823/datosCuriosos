@@ -108,7 +108,20 @@ class VaultViewModel(
         hiddenPrefs.all.mapValues { (it.value as? Long) ?: 0L }
     )
 
+    // Chats con mensajes sin leer en este teléfono: la alerta sigue hasta leerlos
+    private val pendingPrefs = appContext.getSharedPreferences("pending_reads_$currentUserId", Context.MODE_PRIVATE)
+
+    private fun refreshBanner() {
+        _hasNewCoverBanner.value = pendingPrefs.all.isNotEmpty()
+    }
+
+    private fun clearPending(conversationId: String) {
+        pendingPrefs.edit().remove(conversationId).apply()
+        refreshBanner()
+    }
+
     fun deleteConversation(conversation: Conversation) {
+        clearPending(conversation.id)
         val cutoff = conversation.lastMessageAt?.toDate()?.time ?: System.currentTimeMillis()
         hiddenPrefs.edit().putLong(conversation.id, cutoff).apply()
         _hiddenChats.value = _hiddenChats.value + (conversation.id to cutoff)
@@ -197,6 +210,12 @@ class VaultViewModel(
             }
         }
 
+        conversations
+            .filter { it.hasUnreadCover && (it.lastSenderUid != currentUserId || it.isSelfVault()) }
+            .filter { it.id != _activeConversation.value?.id }
+            .forEach { pendingPrefs.edit().putBoolean(it.id, true).apply() }
+        refreshBanner()
+
         val latestIncoming = conversations
             .filter { it.hasUnreadCover && (it.lastSenderUid != currentUserId || it.isSelfVault()) }
             .maxByOrNull { it.lastMessageAt?.toDate()?.time ?: 0L }
@@ -206,7 +225,6 @@ class VaultViewModel(
             if (initialSnapshotLoaded && signalKey != lastObservedCoverKey) {
                 lastObservedCoverKey = signalKey
                 if (!_isVaultUnlocked.value) {
-                    _hasNewCoverBanner.value = true
                     viewModelScope.launch {
                         val fact = CuriousFactsCatalog.onlineFact()
                         _featuredFact.value = fact
@@ -221,7 +239,6 @@ class VaultViewModel(
                 }
             } else if (!initialSnapshotLoaded) {
                 lastObservedCoverKey = signalKey
-                _hasNewCoverBanner.value = !_isVaultUnlocked.value
             }
         }
         initialSnapshotLoaded = true
@@ -389,7 +406,6 @@ class VaultViewModel(
 
     fun unlockSecretVault() {
         _isVaultUnlocked.value = true
-        _hasNewCoverBanner.value = false
         _selectedFactDetail.value = null
     }
 
@@ -427,6 +443,8 @@ class VaultViewModel(
                 }
                 .collect { decrypted ->
                     _messagesState.value = UiState.Success(decrypted)
+                    // Abrió el chat y los mensajes ya están en pantalla
+                    if (decrypted.isNotEmpty()) clearPending(conversation.id)
                     val unreadIncoming = decrypted.filter { !it.readByPeer && it.senderUid != currentUserId }
                     if (unreadIncoming.isNotEmpty()) {
                         unreadIncoming.forEach { unread ->
