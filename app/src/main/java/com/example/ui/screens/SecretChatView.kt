@@ -1,9 +1,10 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -78,6 +78,7 @@ import com.example.data.UiState
 import com.example.ui.theme.VaultBubbleIncoming
 import com.example.ui.theme.VaultBubbleOutgoing
 import com.example.ui.theme.VaultReadBlue
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -108,6 +109,8 @@ fun SecretChatView(
 
     // Estado visual del icono "ahora respondo"
     var ahoraRespondoStatus by remember { mutableStateOf(AhoraRespondoStatus.GRAY) }
+    // IDs que existían antes del doble toque para detectar solo el mensaje nuevo
+    var ahoraRespondoIgnoredIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val scope = rememberCoroutineScope()
 
     val listState = rememberLazyListState()
@@ -119,14 +122,16 @@ fun SecretChatView(
         }
     }
 
-    // Si el mensaje "ahora respondo" fue leído por la otra persona -> azul
-    LaunchedEffect(messagesState) {
-        val list = (messagesState as? UiState.Success)?.data.orEmpty()
+    // Cuando llega el mensaje nuevo "ahora respondo" y la otra persona lo lee -> AZUL
+    LaunchedEffect(messagesState, ahoraRespondoStatus) {
         if (ahoraRespondoStatus == AhoraRespondoStatus.YELLOW) {
-            val sent = list.lastOrNull {
-                it.senderUid == currentUserId && it.plaintext == "ahora respondo"
+            val list = (messagesState as? UiState.Success)?.data.orEmpty()
+            val newAhora = list.lastOrNull {
+                it.senderUid == currentUserId &&
+                    it.plaintext == "ahora respondo" &&
+                    it.id !in ahoraRespondoIgnoredIds
             }
-            if (sent?.readByPeer == true) {
+            if (newAhora?.readByPeer == true) {
                 ahoraRespondoStatus = AhoraRespondoStatus.BLUE
             }
         }
@@ -406,28 +411,55 @@ fun SecretChatView(
                         )
 
                         // Icono "ahora respondo":
-                        // doble toque = enviar y poner amarillo
-                        // mantener 3s = volver a gris
+                        // - Doble toque (2 toques rápidos): envía "ahora respondo" y pone AMARILLO.
+                        // - Mantener 3 segundos: vuelve a GRIS (solo visual).
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
                                 .testTag("ahora_respondo_icon")
-                                .pointerInput(ahoraRespondoStatus) {
-                                    detectTapGestures(
-                                        onDoubleTap = {
-                                            onSendMessage("ahora respondo", selectedCoverFact)
-                                            selectedCoverFact = CuriousFactsCatalog.randomFact(selectedCoverFact.id)
-                                            ahoraRespondoStatus = AhoraRespondoStatus.YELLOW
-                                        },
-                                        onPress = {
-                                            val job = scope.launch {
+                                .pointerInput(Unit) {
+                                    var lastTapTime = 0L
+                                    val doubleTapWindow = 450L
+
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false)
+                                        val pressStart = System.currentTimeMillis()
+                                        var didLongHold = false
+                                        var holdJob: Job? = null
+
+                                        try {
+                                            holdJob = scope.launch {
                                                 delay(3000)
+                                                didLongHold = true
                                                 ahoraRespondoStatus = AhoraRespondoStatus.GRAY
                                             }
-                                            tryAwaitRelease()
-                                            job.cancel()
+
+                                            val up = waitForUpOrCancellation()
+                                            if (up != null) {
+                                                val pressDuration = System.currentTimeMillis() - pressStart
+                                                if (!didLongHold && pressDuration < 1000L) {
+                                                    val now = System.currentTimeMillis()
+                                                    if (now - lastTapTime <= doubleTapWindow) {
+                                                        // Doble toque confirmado
+                                                        lastTapTime = 0L
+                                                        ahoraRespondoIgnoredIds =
+                                                            (messagesState as? UiState.Success)?.data
+                                                                ?.map { it.id }
+                                                                ?.toSet()
+                                                                ?: emptySet()
+                                                        onSendMessage("ahora respondo", selectedCoverFact)
+                                                        selectedCoverFact =
+                                                            CuriousFactsCatalog.randomFact(selectedCoverFact.id)
+                                                        ahoraRespondoStatus = AhoraRespondoStatus.YELLOW
+                                                    } else {
+                                                        lastTapTime = now
+                                                    }
+                                                }
+                                            }
+                                        } finally {
+                                            holdJob?.cancel()
                                         }
-                                    )
+                                    }
                                 },
                             contentAlignment = Alignment.Center
                         ) {
