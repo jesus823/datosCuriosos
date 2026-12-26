@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -56,12 +58,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,9 +78,13 @@ import com.example.data.UiState
 import com.example.ui.theme.VaultBubbleIncoming
 import com.example.ui.theme.VaultBubbleOutgoing
 import com.example.ui.theme.VaultReadBlue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private enum class AhoraRespondoStatus { GRAY, YELLOW, BLUE }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -98,12 +106,29 @@ fun SecretChatView(
     var showPassphraseDialog by remember { mutableStateOf(false) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
+    // Estado visual del icono "ahora respondo"
+    var ahoraRespondoStatus by remember { mutableStateOf(AhoraRespondoStatus.GRAY) }
+    val scope = rememberCoroutineScope()
+
     val listState = rememberLazyListState()
     val messageCount = (messagesState as? UiState.Success)?.data?.size ?: 0
 
     LaunchedEffect(messageCount) {
         if (messageCount > 0) {
             listState.animateScrollToItem(messageCount - 1)
+        }
+    }
+
+    // Si el mensaje "ahora respondo" fue leído por la otra persona -> azul
+    LaunchedEffect(messagesState) {
+        val list = (messagesState as? UiState.Success)?.data.orEmpty()
+        if (ahoraRespondoStatus == AhoraRespondoStatus.YELLOW) {
+            val sent = list.lastOrNull {
+                it.senderUid == currentUserId && it.plaintext == "ahora respondo"
+            }
+            if (sent?.readByPeer == true) {
+                ahoraRespondoStatus = AhoraRespondoStatus.BLUE
+            }
         }
     }
 
@@ -379,6 +404,45 @@ fun SecretChatView(
                                 .weight(1f)
                                 .testTag("secret_message_input")
                         )
+
+                        // Icono "ahora respondo":
+                        // doble toque = enviar y poner amarillo
+                        // mantener 3s = volver a gris
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("ahora_respondo_icon")
+                                .pointerInput(ahoraRespondoStatus) {
+                                    detectTapGestures(
+                                        onDoubleTap = {
+                                            onSendMessage("ahora respondo", selectedCoverFact)
+                                            selectedCoverFact = CuriousFactsCatalog.randomFact(selectedCoverFact.id)
+                                            ahoraRespondoStatus = AhoraRespondoStatus.YELLOW
+                                        },
+                                        onPress = {
+                                            val job = scope.launch {
+                                                delay(3000)
+                                                ahoraRespondoStatus = AhoraRespondoStatus.GRAY
+                                            }
+                                            tryAwaitRelease()
+                                            job.cancel()
+                                        }
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Face,
+                                contentDescription = "Ahora respondo",
+                                tint = when (ahoraRespondoStatus) {
+                                    AhoraRespondoStatus.GRAY -> Color(0xFF9E9E9E)
+                                    AhoraRespondoStatus.YELLOW -> Color(0xFFFFC107)
+                                    AhoraRespondoStatus.BLUE -> Color(0xFF2196F3)
+                                },
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+
                         Surface(
                             shape = CircleShape,
                             color = if (draft.isNotBlank()) MaterialTheme.colorScheme.primary
