@@ -1,6 +1,7 @@
 package com.example
 
 import android.view.WindowManager
+import android.os.Build
 import android.os.SystemClock
 import android.content.Intent
 import android.os.Bundle
@@ -12,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -51,8 +53,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Sin capturas ni vista previa en la lista de apps recientes
+        // Sin capturas ni vista previa; solo se permiten capturas dentro de un chat privado
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        }
         DecoyNotificationHelper.ensureChannel(this)
         pendingFactId = intent?.getStringExtra(DecoyNotificationHelper.EXTRA_FACT_ID)
 
@@ -63,6 +68,40 @@ class MainActivity : ComponentActivity() {
                     onConsumeIncomingFact = { pendingFactId = null }
                 )
             }
+        }
+    }
+
+    private var allowCapture = false
+
+    fun setCaptureAllowed(allowed: Boolean) {
+        allowCapture = allowed
+        applySecureFlag(secure = !allowed)
+    }
+
+    private fun applySecureFlag(secure: Boolean) {
+        if (secure) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    // Al salir de la app se vuelve a ocultar, para que en recientes se vea negro
+    override fun onPause() {
+        applySecureFlag(secure = true)
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applySecureFlag(secure = !allowCapture)
+    }
+
+    // En Android 12 o anterior, recientes se detecta por la pérdida de foco
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            applySecureFlag(secure = !hasFocus || !allowCapture)
         }
     }
 
@@ -178,28 +217,43 @@ private fun AuthenticatedHost(
         }
     }
 
+    // Capturas permitidas únicamente con un chat privado abierto
+    val activity = LocalContext.current as? MainActivity
+    val captureAllowed = isVaultUnlocked && activeConversation != null
+    SideEffect { activity?.setCaptureAllowed(captureAllowed) }
+
     // Security safeguard: automatically disguise back to DatoDía when leaving the app
     val lifecycleOwner = LocalLifecycleOwner.current
-    val window = (LocalContext.current as? ComponentActivity)?.window
     DisposableEffect(lifecycleOwner) {
         var stoppedAt = 0L
+        var mustHide = false
+
+        // Solo se oculta si había algo privado en pantalla
+        fun disguise() {
+            if (viewModel.isVaultUnlocked.value) {
+                mustHide = true
+                activity?.window?.decorView?.alpha = 0f
+            }
+            activity?.setCaptureAllowed(false)
+            viewModel.lockAndDisguise()
+        }
+
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
                 stoppedAt = SystemClock.elapsedRealtime()
-                if (viewModel.shouldAutoLockOnStop()) {
-                    // Se oculta la pantalla para que no se alcance a ver al volver
-                    window?.decorView?.alpha = 0f
-                    viewModel.lockAndDisguise()
-                }
+                if (viewModel.shouldAutoLockOnStop()) disguise()
             }
             if (event == Lifecycle.Event.ON_START && stoppedAt != 0L &&
                 SystemClock.elapsedRealtime() - stoppedAt > 60_000L
             ) {
-                window?.decorView?.alpha = 0f
-                viewModel.lockAndDisguise()
+                disguise()
             }
-            if (event == Lifecycle.Event.ON_RESUME) {
-                window?.decorView?.let { view -> view.postDelayed({ view.alpha = 1f }, 200L) }
+            if (event == Lifecycle.Event.ON_RESUME && mustHide) {
+                mustHide = false
+                // Se muestra apenas se dibujan los datos curiosos, sin espera fija
+                activity?.window?.decorView?.let { view ->
+                    view.postOnAnimation { view.postOnAnimation { view.alpha = 1f } }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
