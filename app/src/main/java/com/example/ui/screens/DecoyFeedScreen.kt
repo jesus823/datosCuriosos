@@ -99,11 +99,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.BuildConfig
 import com.example.data.CuriousFact
 import com.example.data.CuriousFactsCatalog
 import com.example.data.UserProfile
 import com.example.notifications.DecoyNotificationHelper
+import com.example.ui.components.AppUpdateCard
 import com.example.ui.components.SecretThumbButton
+import com.example.updates.UpdateCheckResult
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,6 +120,7 @@ fun DecoyFeedScreen(
     notificationsEnabled: Boolean,
     hasNewCoverBanner: Boolean,
     profile: UserProfile?,
+    updateCheckResult: UpdateCheckResult,
     feedbackMessage: String?,
     onSelectTab: (Int) -> Unit,
     onSelectCategory: (String) -> Unit,
@@ -127,6 +131,7 @@ fun DecoyFeedScreen(
     onToggleSaved: (String) -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
     onTestNotification: () -> Unit,
+    onCheckUpdates: () -> Unit,
     onDismissBanner: () -> Unit,
     onSecretUnlock: () -> Unit,
     onClearFeedback: () -> Unit,
@@ -314,6 +319,8 @@ fun DecoyFeedScreen(
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 cm.setPrimaryClip(ClipData.newPlainText("Código DatoDía", code))
                             },
+                            updateCheckResult = updateCheckResult,
+                            onCheckUpdates = onCheckUpdates,
                             onSignOut = onSignOut
                         )
                     }
@@ -836,6 +843,8 @@ private fun ProfileContent(
     onToggleNotifications: (Boolean) -> Unit,
     onTestNotification: () -> Unit,
     onCopyInviteCode: (String) -> Unit,
+    updateCheckResult: UpdateCheckResult,
+    onCheckUpdates: () -> Unit,
     onSignOut: () -> Unit
 ) {
     var copied by remember { mutableStateOf(false) }
@@ -1055,6 +1064,13 @@ private fun ProfileContent(
         }
 
         item {
+            AppUpdateCard(
+                updateResult = updateCheckResult,
+                onCheckUpdates = onCheckUpdates
+            )
+        }
+
+        item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -1107,6 +1123,22 @@ private fun ProfileContent(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Cerrar sesión")
+            }
+        }
+
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "DatoDía · Versión ${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("app_version_label")
+                )
             }
         }
     }

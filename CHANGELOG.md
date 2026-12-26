@@ -1,0 +1,17 @@
+# Historial de versiones — DatoDía
+
+## Versión 1.2 (versionCode 3)
+- Repositorio oficial de actualizaciones fijado directamente en `jesus823/datosCuriosos` (no editable por el usuario).
+- Tarjeta de *Actualizaciones* simplificada: muestra la versión instalada y el botón directo **«Buscar actualizaciones»**.
+
+## Versión 1.1 (versionCode 2)
+- Botón **«Buscar actualizaciones»** en *Perfil* conectado a **GitHub Releases API** sin necesidad de conectar el celular a la PC.
+- Vista de estado de actualización (al día, nueva versión con notas y botón directo de descarga, o aviso de sin releases publicados).
+
+## Versión 1.0 (versionCode 1)
+- Portada editorial de datos curiosos diarios con tema cálido (*Hoy*, *Colección*, *Perfil*).
+- Notificaciones reales discretas de «Recibiste un dato curioso».
+- Gesto secreto: mantener pulsada la manita arriba durante 2 segundos abre la sala privada cifrada.
+- Mensajería en tiempo real con Firebase Firestore y Google Sign-In.
+- Cifrado de extremo a extremo ECDH P-256 + AES-256-GCM con clave privada protegida en Android Keystore.
+- Etiqueta visible de versión en la pestaña *Perfil*.

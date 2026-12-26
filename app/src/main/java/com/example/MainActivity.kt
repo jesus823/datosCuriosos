@@ -158,6 +158,7 @@ private fun AuthenticatedHost(
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
     val hasNewCoverBanner by viewModel.hasNewCoverBanner.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
+    val updateCheckResult by viewModel.updateCheckResult.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
     val conversationsState by viewModel.conversationsState.collectAsStateWithLifecycle()
     val activeConversation by viewModel.activeConversation.collectAsStateWithLifecycle()
@@ -220,6 +221,7 @@ private fun AuthenticatedHost(
                 notificationsEnabled = notificationsEnabled,
                 hasNewCoverBanner = hasNewCoverBanner,
                 profile = profile,
+                updateCheckResult = updateCheckResult,
                 feedbackMessage = feedbackMessage,
                 onSelectTab = viewModel::selectTab,
                 onSelectCategory = viewModel::selectCategory,
@@ -230,6 +232,7 @@ private fun AuthenticatedHost(
                 onToggleSaved = viewModel::toggleSaved,
                 onToggleNotifications = viewModel::setNotificationsEnabled,
                 onTestNotification = viewModel::triggerTestDecoyNotification,
+                onCheckUpdates = viewModel::checkForAppUpdates,
                 onDismissBanner = viewModel::dismissBanner,
                 onSecretUnlock = viewModel::unlockSecretVault,
                 onClearFeedback = viewModel::clearFeedback,

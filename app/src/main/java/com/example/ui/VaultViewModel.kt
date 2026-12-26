@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.crypto.DeviceIdentityKeys
 import com.example.crypto.VaultCryptoManager
 import com.example.data.Conversation
@@ -15,6 +16,8 @@ import com.example.data.MessagingRepository
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.notifications.DecoyNotificationHelper
+import com.example.updates.AppUpdateChecker
+import com.example.updates.UpdateCheckResult
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -74,6 +77,9 @@ class VaultViewModel(
 
     private val _activeCustomPassphrase = MutableStateFlow("")
     val activeCustomPassphrase: StateFlow<String> = _activeCustomPassphrase.asStateFlow()
+
+    private val _updateCheckResult = MutableStateFlow<UpdateCheckResult>(UpdateCheckResult.Idle)
+    val updateCheckResult: StateFlow<UpdateCheckResult> = _updateCheckResult.asStateFlow()
 
     private var messagesJob: Job? = null
     private var lastObservedCoverKey: String? = null
@@ -209,6 +215,16 @@ class VaultViewModel(
     fun setNotificationsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             cryptoManager.setNotificationsEnabled(enabled)
+        }
+    }
+
+    fun checkForAppUpdates() {
+        viewModelScope.launch {
+            _updateCheckResult.value = UpdateCheckResult.Checking
+            val result = AppUpdateChecker.checkLatestRelease(
+                currentVersionName = BuildConfig.VERSION_NAME
+            )
+            _updateCheckResult.value = result
         }
     }
 
