@@ -166,6 +166,8 @@ class VaultViewModel(
             )
 
     init {
+        // Un dato nuevo cada vez que se abre la app
+        nextRandomFact()
         viewModelScope.launch {
             AppUpdateChecker.cleanupCachedUpdates(appContext)
             val keys = cryptoManager.getOrCreateIdentityKeys(currentUserId)
@@ -198,14 +200,14 @@ class VaultViewModel(
             .maxByOrNull { it.lastMessageAt?.toDate()?.time ?: 0L }
 
         if (latestIncoming != null) {
-            val fact = CuriousFactsCatalog.factById(latestIncoming.lastCoverFactId)
-            _featuredFact.value = fact
             val signalKey = "${latestIncoming.id}_${latestIncoming.lastMessageAt?.seconds ?: 0L}"
             if (initialSnapshotLoaded && signalKey != lastObservedCoverKey) {
                 lastObservedCoverKey = signalKey
                 if (!_isVaultUnlocked.value) {
                     _hasNewCoverBanner.value = true
                     viewModelScope.launch {
+                        val fact = CuriousFactsCatalog.onlineFact()
+                        _featuredFact.value = fact
                         if (notificationsEnabled.value) {
                             val lastSaved = cryptoManager.getLastNotifiedMessageId()
                             if (lastSaved != signalKey) {
@@ -248,7 +250,7 @@ class VaultViewModel(
     }
 
     fun nextRandomFact() {
-        _featuredFact.value = CuriousFactsCatalog.randomFact(excludingId = _featuredFact.value.id)
+        viewModelScope.launch { _featuredFact.value = CuriousFactsCatalog.onlineFact() }
     }
 
     fun toggleLike(factId: String) {
