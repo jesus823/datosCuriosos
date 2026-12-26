@@ -1,5 +1,7 @@
 package com.example
 
+import android.view.WindowManager
+import android.os.SystemClock
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -49,6 +51,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Sin capturas ni vista previa en la lista de apps recientes
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         DecoyNotificationHelper.ensureChannel(this)
         pendingFactId = intent?.getStringExtra(DecoyNotificationHelper.EXTRA_FACT_ID)
 
@@ -176,23 +180,34 @@ private fun AuthenticatedHost(
 
     // Security safeguard: automatically disguise back to DatoDía when leaving the app
     val lifecycleOwner = LocalLifecycleOwner.current
+    val window = (LocalContext.current as? ComponentActivity)?.window
     DisposableEffect(lifecycleOwner) {
+        var stoppedAt = 0L
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
+                stoppedAt = SystemClock.elapsedRealtime()
                 if (viewModel.shouldAutoLockOnStop()) {
+                    // Se oculta la pantalla para que no se alcance a ver al volver
+                    window?.decorView?.alpha = 0f
                     viewModel.lockAndDisguise()
                 }
+            }
+            if (event == Lifecycle.Event.ON_START && stoppedAt != 0L &&
+                SystemClock.elapsedRealtime() - stoppedAt > 60_000L
+            ) {
+                window?.decorView?.alpha = 0f
+                viewModel.lockAndDisguise()
+            }
+            if (event == Lifecycle.Event.ON_RESUME) {
+                window?.decorView?.let { view -> view.postDelayed({ view.alpha = 1f }, 200L) }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Crossfade(
-        targetState = isVaultUnlocked,
-        animationSpec = tween(220),
-        label = "decoy_vault_transition"
-    ) { unlocked ->
+    // Sin animación: el cambio al disfraz es inmediato
+    isVaultUnlocked.let { unlocked ->
         if (unlocked) {
             SecretVaultScreen(
                 currentUserId = user.uid,
