@@ -1,0 +1,241 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil privado del usuario autenticado (PII aislada solo para el dueño).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID de Firebase Auth del propietario."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nombre visible del usuario."
+        },
+        "email": {
+          "type": "string",
+          "description": "Correo electrónico privado (nunca visible para otros usuarios)."
+        },
+        "inviteCode": {
+          "type": "string",
+          "description": "Código corto único para emparejar chats privados."
+        },
+        "publicKeyBase64": {
+          "type": "string",
+          "description": "Clave pública ECDH P-256 en Base64 para derivar secretos compartidos."
+        },
+        "keyFingerprint": {
+          "type": "string",
+          "description": "Huella corta SHA-256 de la clave pública para verificación manual."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de creación (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Última actualización (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "displayName", "inviteCode", "publicKeyBase64", "keyFingerprint", "createdAt", "updatedAt"]
+    },
+    "InviteCode": {
+      "title": "InviteCode",
+      "description": "Índice público de consulta puntual por código exacto sin exponer correo ni listado de usuarios.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID del propietario del código."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Alias público para mostrar al agregar contacto."
+        },
+        "publicKeyBase64": {
+          "type": "string",
+          "description": "Clave pública ECDH P-256 en Base64."
+        },
+        "keyFingerprint": {
+          "type": "string",
+          "description": "Huella corta SHA-256 de la clave pública."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de registro (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Última actualización (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["ownerId", "displayName", "publicKeyBase64", "keyFingerprint", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Sala cifrada 1-a-1 entre dos participantes o bóveda personal de prueba.",
+      "type": "object",
+      "properties": {
+        "creatorUid": {
+          "type": "string",
+          "description": "UID de quien inició la conversación."
+        },
+        "peerUid": {
+          "type": "string",
+          "description": "UID del contacto receptor (igual a creatorUid en bóveda personal)."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Lista acotada de 1 o 2 UIDs autorizados para consultar la sala."
+        },
+        "creatorName": {
+          "type": "string",
+          "description": "Alias del creador."
+        },
+        "peerName": {
+          "type": "string",
+          "description": "Alias del contacto."
+        },
+        "creatorPubKey": {
+          "type": "string",
+          "description": "Clave pública ECDH P-256 del creador."
+        },
+        "peerPubKey": {
+          "type": "string",
+          "description": "Clave pública ECDH P-256 del contacto."
+        },
+        "lastCoverFactId": {
+          "type": "string",
+          "description": "ID del último dato curioso de portada enviado."
+        },
+        "lastSenderUid": {
+          "type": "string",
+          "description": "UID del último remitente."
+        },
+        "hasUnreadCover": {
+          "type": "boolean",
+          "description": "Indica si hay un dato curioso reciente sin revelar."
+        },
+        "hasCustomSalt": {
+          "type": "boolean",
+          "description": "Indica si se usa clave adicional opcional."
+        },
+        "lastMessageAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo del último mensaje (FieldValue.serverTimestamp())."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de creación (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Última actualización (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "creatorUid",
+        "peerUid",
+        "memberUids",
+        "creatorName",
+        "peerName",
+        "creatorPubKey",
+        "peerPubKey",
+        "lastCoverFactId",
+        "lastSenderUid",
+        "hasUnreadCover",
+        "hasCustomSalt",
+        "lastMessageAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EncryptedMessage": {
+      "title": "EncryptedMessage",
+      "description": "Mensaje cifrado AES-256-GCM acompañado de un dato curioso de distracción.",
+      "type": "object",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "description": "ID de la conversación padre."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "UIDs desnormalizados (1..2) para autorización sin get() en list."
+        },
+        "senderUid": {
+          "type": "string",
+          "description": "UID del remitente autenticado."
+        },
+        "ciphertextBase64": {
+          "type": "string",
+          "description": "Texto cifrado AES-256-GCM en Base64 (nunca texto plano)."
+        },
+        "ivBase64": {
+          "type": "string",
+          "description": "Vector de inicialización aleatorio GCM (12 bytes) en Base64."
+        },
+        "coverFactId": {
+          "type": "string",
+          "description": "ID del dato curioso mostrado como fachada."
+        },
+        "coverCategory": {
+          "type": "string",
+          "description": "Categoría pública del dato curioso."
+        },
+        "messageType": {
+          "type": "string",
+          "enum": ["TEXT", "ENCRYPTED_NOTE"],
+          "description": "Tipo de mensaje cifrado."
+        },
+        "readByPeer": {
+          "type": "boolean",
+          "description": "Indica si el destinatario ya reveló/leyó el mensaje."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo del servidor (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "conversationId",
+        "memberUids",
+        "senderUid",
+        "ciphertextBase64",
+        "ivBase64",
+        "coverFactId",
+        "coverCategory",
+        "messageType",
+        "readByPeer",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Perfiles privados aislados por usuario."
+    },
+    "/invite_codes/{code}": {
+      "schema": { "$ref": "InviteCode" },
+      "description": "Búsqueda puntual por código exacto para vincular contactos sin exponer PII."
+    },
+    "/conversations/{convId}": {
+      "schema": { "$ref": "Conversation" },
+      "description": "Salas de chat cifradas 1-a-1."
+    },
+    "/conversations/{convId}/messages/{messageId}": {
+      "schema": { "$ref": "EncryptedMessage" },
+      "description": "Historial cifrado AES-256-GCM con dato curioso de fachada."
+    }
+  }
+}

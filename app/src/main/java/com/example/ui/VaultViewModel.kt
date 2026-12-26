@@ -1,0 +1,442 @@
+package com.example.ui
+
+import android.content.Context
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.crypto.DeviceIdentityKeys
+import com.example.crypto.VaultCryptoManager
+import com.example.data.Conversation
+import com.example.data.CuriousFact
+import com.example.data.CuriousFactsCatalog
+import com.example.data.DecryptedMessage
+import com.example.data.EncryptedMessage
+import com.example.data.MessagingRepository
+import com.example.data.UiState
+import com.example.data.UserProfile
+import com.example.notifications.DecoyNotificationHelper
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.crypto.SecretKey
+
+class VaultViewModel(
+    private val appContext: Context,
+    private val repository: MessagingRepository,
+    private val cryptoManager: VaultCryptoManager,
+    val currentUserId: String,
+    private val initialDisplayName: String,
+    private val initialEmail: String
+) : ViewModel() {
+
+    private val _profile = MutableStateFlow<UserProfile?>(null)
+    val profile: StateFlow<UserProfile?> = _profile.asStateFlow()
+
+    private val _identityKeys = MutableStateFlow<DeviceIdentityKeys?>(null)
+
+    private val _isVaultUnlocked = MutableStateFlow(false)
+    val isVaultUnlocked: StateFlow<Boolean> = _isVaultUnlocked.asStateFlow()
+
+    private val _selectedTab = MutableStateFlow(0)
+    val selectedTab: StateFlow<Int> = _selectedTab.asStateFlow()
+
+    private val _selectedCategory = MutableStateFlow("Todos")
+    val selectedCategory: StateFlow<String> = _selectedCategory.asStateFlow()
+
+    private val _featuredFact = MutableStateFlow(CuriousFactsCatalog.allFacts.first())
+    val featuredFact: StateFlow<CuriousFact> = _featuredFact.asStateFlow()
+
+    private val _selectedFactDetail = MutableStateFlow<CuriousFact?>(null)
+    val selectedFactDetail: StateFlow<CuriousFact?> = _selectedFactDetail.asStateFlow()
+
+    private val _activeConversation = MutableStateFlow<Conversation?>(null)
+    val activeConversation: StateFlow<Conversation?> = _activeConversation.asStateFlow()
+
+    private val _messagesState = MutableStateFlow<UiState<List<DecryptedMessage>>>(UiState.Success(emptyList()))
+    val messagesState: StateFlow<UiState<List<DecryptedMessage>>> = _messagesState.asStateFlow()
+
+    private val _hasNewCoverBanner = MutableStateFlow(false)
+    val hasNewCoverBanner: StateFlow<Boolean> = _hasNewCoverBanner.asStateFlow()
+
+    private val _feedbackMessage = MutableStateFlow<String?>(null)
+    val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
+
+    private val _isPairing = MutableStateFlow(false)
+    val isPairing: StateFlow<Boolean> = _isPairing.asStateFlow()
+
+    private val _activeCustomPassphrase = MutableStateFlow("")
+    val activeCustomPassphrase: StateFlow<String> = _activeCustomPassphrase.asStateFlow()
+
+    private var messagesJob: Job? = null
+    private var lastObservedCoverKey: String? = null
+    private var initialSnapshotLoaded = false
+
+    val likedFactIds: StateFlow<Set<String>> = cryptoManager.likedFactIdsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptySet())
+
+    val savedFactIds: StateFlow<Set<String>> = cryptoManager.savedFactIdsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptySet())
+
+    val notificationsEnabled: StateFlow<Boolean> = cryptoManager.notificationsEnabledFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), true)
+
+    val conversationsState: StateFlow<UiState<List<Conversation>>> =
+        repository.observeConversations(currentUserId)
+            .map<List<Conversation>, UiState<List<Conversation>>> { conversations ->
+                handleIncomingCoverSignals(conversations)
+                UiState.Success(conversations)
+            }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                Log.w(TAG, "Error observing conversations", rootError)
+                emit(UiState.Error("No pudimos sincronizar en este momento."))
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = UiState.Loading
+            )
+
+    init {
+        viewModelScope.launch {
+            val keys = cryptoManager.getOrCreateIdentityKeys(currentUserId)
+            _identityKeys.value = keys
+            val result = repository.ensureUserProfile(
+                displayName = initialDisplayName,
+                email = initialEmail,
+                publicKeyBase64 = keys.publicKeyBase64,
+                fingerprint = keys.fingerprint
+            )
+            result.onSuccess { userProfile ->
+                _profile.value = userProfile
+            }.onFailure { err ->
+                Log.w(TAG, "Profile sync warning: ${err.message}")
+            }
+        }
+    }
+
+    private fun handleIncomingCoverSignals(conversations: List<Conversation>) {
+        // Keep active conversation metadata fresh
+        val currentActive = _activeConversation.value
+        if (currentActive != null) {
+            conversations.firstOrNull { it.id == currentActive.id }?.let { updated ->
+                _activeConversation.value = updated
+            }
+        }
+
+        val latestIncoming = conversations
+            .filter { it.hasUnreadCover && (it.lastSenderUid != currentUserId || it.isSelfVault()) }
+            .maxByOrNull { it.lastMessageAt?.toDate()?.time ?: 0L }
+
+        if (latestIncoming != null) {
+            val fact = CuriousFactsCatalog.factById(latestIncoming.lastCoverFactId)
+            _featuredFact.value = fact
+            val signalKey = "${latestIncoming.id}_${latestIncoming.lastMessageAt?.seconds ?: 0L}"
+            if (initialSnapshotLoaded && signalKey != lastObservedCoverKey) {
+                lastObservedCoverKey = signalKey
+                if (!_isVaultUnlocked.value) {
+                    _hasNewCoverBanner.value = true
+                    viewModelScope.launch {
+                        if (notificationsEnabled.value) {
+                            val lastSaved = cryptoManager.getLastNotifiedMessageId()
+                            if (lastSaved != signalKey) {
+                                cryptoManager.setLastNotifiedMessageId(signalKey)
+                                DecoyNotificationHelper.showCuriousFactNotification(appContext, fact)
+                            }
+                        }
+                    }
+                }
+            } else if (!initialSnapshotLoaded) {
+                lastObservedCoverKey = signalKey
+                _hasNewCoverBanner.value = !_isVaultUnlocked.value
+            }
+        }
+        initialSnapshotLoaded = true
+    }
+
+    fun openCoverFactFromNotification(factId: String?) {
+        if (!factId.isNullOrBlank()) {
+            _featuredFact.value = CuriousFactsCatalog.factById(factId)
+            _selectedTab.value = 0
+            _isVaultUnlocked.value = false
+        }
+    }
+
+    fun selectTab(tab: Int) {
+        _selectedTab.value = tab
+    }
+
+    fun selectCategory(category: String) {
+        _selectedCategory.value = category
+    }
+
+    fun openFactDetail(fact: CuriousFact) {
+        _selectedFactDetail.value = fact
+    }
+
+    fun closeFactDetail() {
+        _selectedFactDetail.value = null
+    }
+
+    fun nextRandomFact() {
+        _featuredFact.value = CuriousFactsCatalog.randomFact(excludingId = _featuredFact.value.id)
+    }
+
+    fun toggleLike(factId: String) {
+        viewModelScope.launch {
+            cryptoManager.toggleLikedFact(factId)
+        }
+    }
+
+    fun toggleSaved(factId: String) {
+        viewModelScope.launch {
+            cryptoManager.toggleSavedFact(factId)
+        }
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            cryptoManager.setNotificationsEnabled(enabled)
+        }
+    }
+
+    fun dismissBanner() {
+        _hasNewCoverBanner.value = false
+    }
+
+    fun clearFeedback() {
+        _feedbackMessage.value = null
+    }
+
+    fun unlockSecretVault() {
+        _isVaultUnlocked.value = true
+        _hasNewCoverBanner.value = false
+        _selectedFactDetail.value = null
+    }
+
+    fun lockAndDisguise() {
+        _isVaultUnlocked.value = false
+        _activeConversation.value = null
+        messagesJob?.cancel()
+        messagesJob = null
+        _messagesState.value = UiState.Success(emptyList())
+    }
+
+    fun openConversation(conversation: Conversation) {
+        _activeConversation.value = conversation
+        _messagesState.value = UiState.Loading
+        messagesJob?.cancel()
+        messagesJob = viewModelScope.launch {
+            val savedPass = cryptoManager.getCustomPassphrase(currentUserId, conversation.id)
+            _activeCustomPassphrase.value = savedPass
+            repository.markConversationRead(conversation)
+
+            repository.observeMessages(conversation.id, currentUserId)
+                .map { rawList ->
+                    val secretKey = buildSecretKey(conversation, savedPass)
+                    rawList.map { msg -> decryptOne(msg, secretKey) }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    Log.w(TAG, "Error observing messages", firestoreError ?: error)
+                    _messagesState.value = UiState.Error("No se pudo cargar el historial cifrado.")
+                }
+                .collect { decrypted ->
+                    _messagesState.value = UiState.Success(decrypted)
+                    // Mark newly received unread messages as read while chat is open
+                    decrypted.filter { !it.readByPeer && it.senderUid != currentUserId }.forEach { unread ->
+                        repository.markMessageRead(conversation.id, unread.id)
+                    }
+                }
+        }
+    }
+
+    fun closeActiveConversation() {
+        _activeConversation.value = null
+        messagesJob?.cancel()
+        messagesJob = null
+        _messagesState.value = UiState.Success(emptyList())
+    }
+
+    fun openSelfTestVault() {
+        val currentProfile = _profile.value ?: return
+        viewModelScope.launch {
+            _isPairing.value = true
+            repository.openOrCreateSelfVault(currentProfile)
+                .onSuccess { conv ->
+                    openConversation(conv)
+                }
+                .onFailure {
+                    _feedbackMessage.value = "No se pudo abrir la bóveda de prueba."
+                }
+            _isPairing.value = false
+        }
+    }
+
+    fun pairWithCode(rawCode: String, onPaired: () -> Unit = {}) {
+        val currentProfile = _profile.value ?: run {
+            _feedbackMessage.value = "Espera un momento mientras se sincroniza tu clave."
+            return
+        }
+        viewModelScope.launch {
+            _isPairing.value = true
+            repository.pairByInviteCode(rawCode, currentProfile)
+                .onSuccess { pairing ->
+                    _feedbackMessage.value = "Conectado con ${pairing.peerName} (E2EE listo)."
+                    openConversation(pairing.conversation)
+                    onPaired()
+                }
+                .onFailure { err ->
+                    _feedbackMessage.value = err.message ?: "No se pudo vincular el código."
+                }
+            _isPairing.value = false
+        }
+    }
+
+    fun updateCustomPassphrase(passphrase: String) {
+        val conv = _activeConversation.value ?: return
+        viewModelScope.launch {
+            cryptoManager.saveCustomPassphrase(currentUserId, conv.id, passphrase)
+            _activeCustomPassphrase.value = passphrase
+            repository.syncConversationCustomSaltFlag(conv.id, passphrase.isNotBlank())
+            openConversation(conv)
+            _feedbackMessage.value = if (passphrase.isBlank()) {
+                "Se restauró la clave automática ECDH."
+            } else {
+                "Clave adicional aplicada a este chat."
+            }
+        }
+    }
+
+    fun sendSecretMessage(plaintext: String, coverFact: CuriousFact) {
+        val conv = _activeConversation.value ?: return
+        val cleanText = plaintext.trim()
+        if (cleanText.isEmpty()) return
+
+        viewModelScope.launch {
+            val secretKey = buildSecretKey(conv, _activeCustomPassphrase.value)
+            if (secretKey == null) {
+                _feedbackMessage.value = "No se pudo derivar la clave cifrada en este dispositivo."
+                return@launch
+            }
+            val encrypted = cryptoManager.encryptMessage(cleanText, secretKey)
+            repository.sendEncryptedMessage(
+                conversation = conv,
+                ciphertextBase64 = encrypted.ciphertextBase64,
+                ivBase64 = encrypted.ivBase64,
+                coverFact = coverFact
+            ).onSuccess {
+                // If testing in personal vault, also trigger the real innocent decoy notification!
+                if (conv.isSelfVault() && notificationsEnabled.value) {
+                    _featuredFact.value = coverFact
+                    DecoyNotificationHelper.showCuriousFactNotification(appContext, coverFact)
+                }
+            }.onFailure { err ->
+                _feedbackMessage.value = err.message ?: "No se pudo enviar el mensaje cifrado."
+            }
+        }
+    }
+
+    fun deleteMessage(messageId: String) {
+        val conv = _activeConversation.value ?: return
+        viewModelScope.launch {
+            repository.deleteOwnMessage(conv.id, messageId)
+                .onFailure {
+                    _feedbackMessage.value = "No se pudo eliminar el mensaje."
+                }
+        }
+    }
+
+    fun triggerTestDecoyNotification() {
+        val fact = _featuredFact.value
+        DecoyNotificationHelper.showCuriousFactNotification(appContext, fact)
+        _feedbackMessage.value = "Notificación de prueba enviada: «${fact.category}»."
+    }
+
+    private fun buildSecretKey(conversation: Conversation, passphrase: String): SecretKey? {
+        val myKeys = _identityKeys.value ?: return null
+        return try {
+            val peerPub = if (conversation.isSelfVault()) {
+                myKeys.publicKeyBase64
+            } else {
+                conversation.otherPubKey(currentUserId)
+            }
+            cryptoManager.deriveConversationKey(
+                myPrivateKeyBase64 = myKeys.privateKeyBase64,
+                peerPublicKeyBase64 = peerPub,
+                conversationId = conversation.id,
+                optionalPassphrase = passphrase
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Key derivation failed", e)
+            null
+        }
+    }
+
+    private fun decryptOne(msg: EncryptedMessage, secretKey: SecretKey?): DecryptedMessage {
+        if (secretKey == null) {
+            return DecryptedMessage(
+                id = msg.id,
+                conversationId = msg.conversationId,
+                senderUid = msg.senderUid,
+                plaintext = "🔒 Clave no disponible en este dispositivo",
+                decryptionOk = false,
+                coverFactId = msg.coverFactId,
+                coverCategory = msg.coverCategory,
+                readByPeer = msg.readByPeer,
+                createdAt = msg.createdAt
+            )
+        }
+        val result = cryptoManager.decryptMessage(msg.ciphertextBase64, msg.ivBase64, secretKey)
+        return if (result.isSuccess) {
+            DecryptedMessage(
+                id = msg.id,
+                conversationId = msg.conversationId,
+                senderUid = msg.senderUid,
+                plaintext = result.getOrDefault(""),
+                decryptionOk = true,
+                coverFactId = msg.coverFactId,
+                coverCategory = msg.coverCategory,
+                readByPeer = msg.readByPeer,
+                createdAt = msg.createdAt
+            )
+        } else {
+            DecryptedMessage(
+                id = msg.id,
+                conversationId = msg.conversationId,
+                senderUid = msg.senderUid,
+                plaintext = "🔒 No se pudo descifrar (verifica la clave compartida)",
+                decryptionOk = false,
+                coverFactId = msg.coverFactId,
+                coverCategory = msg.coverCategory,
+                readByPeer = msg.readByPeer,
+                createdAt = msg.createdAt
+            )
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        messagesJob?.cancel()
+    }
+
+    private companion object {
+        const val TAG = "VaultVM"
+        const val STOP_TIMEOUT_MILLIS = 5000L
+    }
+}

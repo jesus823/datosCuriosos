@@ -1,0 +1,6 @@
+{
+  "name": "DatoDía",
+  "description": "App de datos curiosos diarios que oculta una mensajería privada cifrada de extremo a extremo, accesible manteniendo pulsado el icono de pulgar arriba durante 2 segundos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
