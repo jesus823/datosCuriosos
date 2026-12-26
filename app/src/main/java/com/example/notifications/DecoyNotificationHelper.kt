@@ -19,32 +19,62 @@ import com.example.data.CuriousFact
 
 object DecoyNotificationHelper {
     // Canal nuevo: Android no deja cambiar sonido ni vibración de un canal ya creado
-    const val CHANNEL_ID = "datodia_alertas"
-    private const val OLD_CHANNEL_ID = "datodia_daily_curiosities"
+    private const val PREFS = "alert_prefs"
     private val VIBRATION = longArrayOf(0, 400, 200, 400)
+    private val OLD_CHANNELS = listOf("datodia_daily_curiosities", "datodia_alertas")
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun isSoundEnabled(context: Context) = prefs(context).getBoolean("sound", true)
+    fun isVibrationEnabled(context: Context) = prefs(context).getBoolean("vibration", true)
+
+    fun setSoundEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("sound", enabled).apply()
+        ensureChannel(context)
+    }
+
+    fun setVibrationEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("vibration", enabled).apply()
+        ensureChannel(context)
+    }
+
+    // Android no deja cambiar un canal ya creado: hay uno por cada combinación
+    private fun channelId(sound: Boolean, vibration: Boolean) =
+        "datodia_s${if (sound) 1 else 0}_v${if (vibration) 1 else 0}"
+
+    private fun channelId(context: Context) =
+        channelId(isSoundEnabled(context), isVibrationEnabled(context))
+
     const val EXTRA_FACT_ID = "extra_cover_fact_id"
     private const val NOTIFICATION_BASE_ID = 4100
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val sound = isSoundEnabled(context)
+            val vibration = isVibrationEnabled(context)
+            val id = channelId(sound, vibration)
             val channel = NotificationChannel(
-                CHANNEL_ID,
+                id,
                 context.getString(R.string.notification_channel_name),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = context.getString(R.string.notification_channel_desc)
-                enableVibration(true)
-                vibrationPattern = VIBRATION
-                setSound(
-                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                        .build()
-                )
+                enableVibration(vibration)
+                if (vibration) vibrationPattern = VIBRATION
+                if (sound) {
+                    setSound(
+                        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                            .build()
+                    )
+                } else {
+                    setSound(null, null)
+                }
             }
-            val manager = context.getSystemService(NotificationManager::class.java)
-            manager?.deleteNotificationChannel(OLD_CHANNEL_ID)
-            manager?.createNotificationChannel(channel)
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            val others = listOf(true, false).flatMap { s -> listOf(true, false).map { v -> channelId(s, v) } }
+            (OLD_CHANNELS + others).filter { it != id }.forEach { manager.deleteNotificationChannel(it) }
+            manager.createNotificationChannel(channel)
         }
     }
 
@@ -74,7 +104,7 @@ object DecoyNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, channelId(context))
             .setSmallIcon(R.drawable.ic_stat_curiosity)
             .setContentTitle("Recibiste un dato curioso · ${fact.category}")
             .setContentText(fact.title)
@@ -83,8 +113,8 @@ object DecoyNotificationHelper {
                     .bigText("${fact.title}\n${fact.summary}")
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setDefaults(NotificationCompat.DEFAULT_SOUND)
-            .setVibrate(VIBRATION)
+            .setDefaults(if (isSoundEnabled(context)) NotificationCompat.DEFAULT_SOUND else 0)
+            .setVibrate(if (isVibrationEnabled(context)) VIBRATION else longArrayOf(0))
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
