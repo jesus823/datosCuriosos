@@ -113,8 +113,6 @@ fun SecretChatView(
     onUpdatePassphrase: (String) -> Unit
 ) {
     var draft by remember { mutableStateOf("") }
-    var selectedCoverFact by remember { mutableStateOf(CuriousFactsCatalog.randomFact()) }
-    var showCoverPicker by remember { mutableStateOf(false) }
     var showPassphraseDialog by remember { mutableStateOf(false) }
     var selectedIds by remember(conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -406,51 +404,6 @@ fun SecretChatView(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = true,
-                            onClick = { showCoverPicker = !showCoverPicker },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = "Disfraz: ${selectedCoverFact.category}",
-                                    maxLines = 1
-                                )
-                            },
-                            modifier = Modifier.testTag("cover_fact_chip")
-                        )
-                        if (showCoverPicker) {
-                            CuriousFactsCatalog.allFacts.take(6).forEach { fact ->
-                                FilterChip(
-                                    selected = fact.id == selectedCoverFact.id,
-                                    onClick = {
-                                        selectedCoverFact = fact
-                                        showCoverPicker = false
-                                    },
-                                    label = {
-                                        Text(
-                                            text = fact.title.take(20) + "…",
-                                            maxLines = 1
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
                             .padding(start = 12.dp, end = 8.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -472,9 +425,7 @@ fun SecretChatView(
                                 ahoraRespondoIgnoredIds = messages.mapTo(mutableSetOf()) { it.id }
                                 ahoraRespondoMessageId = null
                                 ahoraRespondoStatus = AhoraRespondoStatus.YELLOW
-                                onSendMessage("ahora respondo", selectedCoverFact)
-                                selectedCoverFact =
-                                    CuriousFactsCatalog.randomFact(selectedCoverFact.id)
+                                onSendMessage("ahora respondo", CuriousFactsCatalog.randomFact())
                             },
                             onHoldReset = {
                                 ahoraRespondoStatus = AhoraRespondoStatus.GRAY
@@ -493,9 +444,8 @@ fun SecretChatView(
                                 onClick = {
                                     val text = draft.trim()
                                     if (text.isNotEmpty()) {
-                                        onSendMessage(text, selectedCoverFact)
+                                        onSendMessage(text, CuriousFactsCatalog.randomFact())
                                         draft = ""
-                                        selectedCoverFact = CuriousFactsCatalog.randomFact(selectedCoverFact.id)
                                     }
                                 },
                                 enabled = draft.isNotBlank(),
