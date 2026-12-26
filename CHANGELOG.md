@@ -1,5 +1,8 @@
 # Historial de versiones — DatoDía
 
+## Versión 1.6 (versionCode 7)
+- Se corrigió el error del flujo automático de GitHub Actions (`Failed to find package 'tools'`): ahora usa el Android SDK preinstalado de `ubuntu-latest` y acepta las licencias sin descargar el paquete obsoleto.
+
 ## Versión 1.5 (versionCode 6)
 - Se renombró la pestaña y el título **Perfil** por **Config**, con ícono de configuración.
 
