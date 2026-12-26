@@ -654,8 +654,8 @@ private fun FeaturedFactHeroCard(
                             contentDescription = "Reaccionar",
                             tint = when (quickReplyStatus) {
                                 QuickReplyStatus.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
-                                QuickReplyStatus.SENT -> Color(0xFF2196F3)
-                                QuickReplyStatus.READ -> Color(0xFFF44336)
+                                QuickReplyStatus.SENT -> Color(0xFFF44336)
+                                QuickReplyStatus.READ -> Color(0xFF2196F3)
                             }
                         )
                     }
