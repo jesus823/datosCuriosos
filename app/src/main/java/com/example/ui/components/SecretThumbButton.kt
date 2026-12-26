@@ -109,7 +109,7 @@ fun SecretThumbButton(
                 contentDescription = null,
                 tint = if (liked) activeColor else idleTint,
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(23.dp)
                     .scale(tapScale.value)
             )
         }
