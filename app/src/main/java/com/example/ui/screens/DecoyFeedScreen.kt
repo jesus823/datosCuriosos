@@ -182,6 +182,19 @@ fun DecoyFeedScreen(
         }
     }
 
+    // Los avisos van siempre activos; en Android 13+ se pide el permiso al abrir
+    val permissionContext = LocalContext.current
+    LaunchedEffect(notificationsEnabled) {
+        if (!notificationsEnabled) onToggleNotifications(true)
+    }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !DecoyNotificationHelper.hasNotificationPermission(permissionContext)
+        ) {
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     LaunchedEffect(feedbackMessage) {
         if (feedbackMessage != null) {
             snackbarHostState.showSnackbar(feedbackMessage)
@@ -859,40 +872,6 @@ private fun ProfileContent(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.NotificationsActive,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Column {
-                                Text(
-                                    text = "Avisos diarios",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Recibe alertas cuando llegue un dato curioso.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = notificationsEnabled,
-                            onCheckedChange = onToggleNotifications,
-                            modifier = Modifier.testTag("notifications_switch")
-                        )
-                    }
                     val alertContext = LocalContext.current
                     var soundOn by remember {
                         mutableStateOf(DecoyNotificationHelper.isSoundEnabled(alertContext))
