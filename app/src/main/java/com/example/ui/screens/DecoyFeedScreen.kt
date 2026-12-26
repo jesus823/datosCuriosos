@@ -96,6 +96,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.ui.QuickReplyStatus
 import com.example.BuildConfig
 import com.example.data.CuriousFact
 import com.example.data.CuriousFactsCatalog
@@ -132,6 +133,7 @@ fun DecoyFeedScreen(
     onDismissBanner: () -> Unit,
     onSecretUnlock: () -> Unit,
     onQuickBusyReply: () -> Unit,
+    quickReplyStatus: QuickReplyStatus,
     onClearFeedback: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -257,7 +259,8 @@ fun DecoyFeedScreen(
                             onOpenConfig = { onSelectTab(1) },
                             onDismissBanner = onDismissBanner,
                             onSecretUnlock = onSecretUnlock,
-                            onQuickBusyReply = onQuickBusyReply
+                            onQuickBusyReply = onQuickBusyReply,
+                            quickReplyStatus = quickReplyStatus
                         )
 
                         else -> ProfileContent(
@@ -325,7 +328,8 @@ private fun TodayFeedContent(
     onOpenConfig: () -> Unit,
     onDismissBanner: () -> Unit,
     onSecretUnlock: () -> Unit,
-    onQuickBusyReply: () -> Unit
+    onQuickBusyReply: () -> Unit,
+    quickReplyStatus: QuickReplyStatus
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val filteredFacts = remember(selectedCategory, featuredFact.id) {
@@ -461,7 +465,8 @@ private fun TodayFeedContent(
                 onOpenDetail = { onOpenDetail(featuredFact) },
                 onToggleLike = { onToggleLike(featuredFact.id) },
                 onSecretUnlock = onSecretUnlock,
-                onQuickBusyReply = onQuickBusyReply
+                onQuickBusyReply = onQuickBusyReply,
+                            quickReplyStatus = quickReplyStatus
             )
         }
 
@@ -517,7 +522,8 @@ private fun FeaturedFactHeroCard(
     onOpenDetail: () -> Unit,
     onToggleLike: () -> Unit,
     onSecretUnlock: () -> Unit,
-    onQuickBusyReply: () -> Unit
+    onQuickBusyReply: () -> Unit,
+    quickReplyStatus: QuickReplyStatus
 ) {
     val previewPainter = if (LocalInspectionMode.current) painterResource(fact.imageRes) else null
     val haptics = LocalHapticFeedback.current
@@ -646,7 +652,11 @@ private fun FeaturedFactHeroCard(
                         Icon(
                             imageVector = Icons.Outlined.SentimentSatisfied,
                             contentDescription = "Reaccionar",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = when (quickReplyStatus) {
+                                QuickReplyStatus.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
+                                QuickReplyStatus.SENT -> Color(0xFF2196F3)
+                                QuickReplyStatus.READ -> Color(0xFFF44336)
+                            }
                         )
                     }
                 }
