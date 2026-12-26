@@ -238,11 +238,6 @@ private fun AuthenticatedHost(
                 onCheckUpdates = viewModel::checkForAppUpdates,
                 onDownloadAndInstall = viewModel::startInAppUpdate,
                 onInstallReady = viewModel::installDownloadedUpdate,
-                onPairByCodeSilent = { code ->
-                    viewModel.pairWithCode(rawCode = code, openImmediately = false)
-                },
-                onScanStarted = viewModel::suppressNextAutoLock,
-                onShowFeedback = viewModel::showFeedback,
                 onDismissBanner = viewModel::dismissBanner,
                 onSecretUnlock = viewModel::unlockSecretVault,
                 onClearFeedback = viewModel::clearFeedback,

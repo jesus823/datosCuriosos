@@ -1,10 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,10 +23,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -42,10 +35,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Discreet dual-action Thumbs-Up button ("manita arriba").
+ * Stealth dual-action Thumbs-Up button ("manita arriba").
  * - Quick tap: behaves as an innocent "Me gusta" toggle.
- * - Press & hold for 2 full seconds: draws an ultra-subtle circular arc and triggers
- *   [onSecretHoldCompleted] with gentle haptic confirmation.
+ * - Press & hold for 2 full seconds: no visible progress ring or indicator;
+ *   silently unlocks [onSecretHoldCompleted] with a subtle haptic cue.
  */
 @Composable
 fun SecretThumbButton(
@@ -62,10 +55,8 @@ fun SecretThumbButton(
     val currentOnQuickTap by rememberUpdatedState(onQuickTap)
     val currentOnUnlock by rememberUpdatedState(onSecretHoldCompleted)
 
-    val holdProgress = remember { Animatable(0f) }
     val tapScale = remember { Animatable(1f) }
     val activeColor = MaterialTheme.colorScheme.primary
-    val subtleRingColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
     val idleTint = MaterialTheme.colorScheme.onSurfaceVariant
 
     Row(
@@ -81,40 +72,22 @@ fun SecretThumbButton(
                 detectTapGestures(
                     onPress = {
                         var unlocked = false
-                        var halfHapticSent = false
+                        var holdThresholdPassed = false
+                        val tapThreshold = 300L.coerceAtMost(holdDurationMillis)
                         val holdJob = scope.launch {
-                            // Wait briefly before showing the ultra-subtle ring so normal taps never flicker it
-                            delay(180L)
-                            val remaining = (holdDurationMillis - 180L).coerceAtLeast(300L)
-                            val midJob = scope.launch {
-                                delay(remaining / 2L)
-                                if (!halfHapticSent) {
-                                    halfHapticSent = true
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            }
-                            holdProgress.animateTo(
-                                targetValue = 1f,
-                                animationSpec = tween(
-                                    durationMillis = remaining.toInt(),
-                                    easing = LinearEasing
-                                )
-                            )
-                            midJob.cancel()
+                            delay(tapThreshold)
+                            holdThresholdPassed = true
+                            val remaining = (holdDurationMillis - tapThreshold).coerceAtLeast(100L)
+                            delay(remaining)
                             unlocked = true
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             currentOnUnlock()
-                            holdProgress.snapTo(0f)
                         }
 
                         val released = tryAwaitRelease()
                         if (!unlocked) {
                             holdJob.cancel()
-                            val hadStartedHolding = holdProgress.value > 0.08f
-                            scope.launch {
-                                holdProgress.animateTo(0f, tween(140))
-                            }
-                            if (released && !hadStartedHolding) {
+                            if (released && !holdThresholdPassed) {
                                 currentOnQuickTap()
                                 scope.launch {
                                     tapScale.animateTo(1.22f, spring(stiffness = 600f))
@@ -131,21 +104,6 @@ fun SecretThumbButton(
             contentAlignment = Alignment.Center,
             modifier = Modifier.size(34.dp)
         ) {
-            if (holdProgress.value > 0f) {
-                Canvas(modifier = Modifier.size(34.dp)) {
-                    val strokeWidth = 2.2.dp.toPx()
-                    val inset = strokeWidth / 2f
-                    drawArc(
-                        color = subtleRingColor,
-                        startAngle = -90f,
-                        sweepAngle = 360f * holdProgress.value,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = Size(size.width - strokeWidth, size.height - strokeWidth),
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                    )
-                }
-            }
             Icon(
                 imageVector = if (liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
                 contentDescription = null,

@@ -1,5 +1,12 @@
 # Historial de versiones — DatoDía
 
+## Versión 1.14 (versionCode 15)
+- Se eliminó por completo el círculo de carga al mantener pulsado el ícono de **manita arriba**, dejando el desbloqueo de los 2 segundos totalmente sigiloso (sin indicador visual ni movimiento).
+
+## Versión 1.13 (versionCode 14)
+- Al pulsar la flecha **Atrás** del celular dentro de **Config**, ahora regresa a la pantalla principal (**Hoy**) en vez de cerrar la app.
+- Se quitó la tarjeta de **QR** de la pestaña **Config** para dejar la vinculación por QR exclusivamente dentro de las conversaciones privadas (**Sala privada**).
+
 ## Versión 1.12 (versionCode 13)
 - Se reemplazó el enlace manual de códigos por **escaneo y código QR directo** usando Google Code Scanner (sin pedir permiso de cámara en la app) y ZXing para generar tu propio QR al instante.
 - Disponible tanto en **Sala privada** (escanea y abre el chat cifrado de inmediato) como en **Config** (vinculación discreta sin salir del disfraz).
