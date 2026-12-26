@@ -1,5 +1,27 @@
 package com.example.ui.screens
 
+import java.io.File
+import com.example.ui.VaultViewModel
+import com.example.ui.Attachment
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.core.content.FileProvider
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.net.Uri
+import android.graphics.BitmapFactory
+import android.content.Intent
+import android.content.ActivityNotFoundException
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Close
 import androidx.activity.compose.BackHandler
@@ -113,6 +135,55 @@ fun SecretChatView(
     BackHandler(enabled = selectedIds.isNotEmpty()) { selectedIds = emptySet() }
 
     val messages = (messagesState as? UiState.Success)?.data.orEmpty()
+
+    val vm: VaultViewModel = viewModel(key = currentUserId)
+    val context = LocalContext.current
+    var preview by remember { mutableStateOf<File?>(null) }
+    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+
+    fun picked(uri: Uri?) {
+        vm.allowAutoLock()
+        if (uri != null) vm.sendFile(uri)
+    }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { picked(it) }
+    val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { picked(it) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        picked(if (ok) cameraUri else null)
+    }
+    var attachMenu by remember { mutableStateOf(false) }
+
+    fun open(file: Attachment) = vm.openFile(file) { local ->
+        if (file.mime.startsWith("image/")) {
+            preview = local
+        } else {
+            try {
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", local)
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, file.mime)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                )
+            } catch (e: ActivityNotFoundException) {
+                vm.showFeedback("No tienes una app para abrir este archivo.")
+            }
+        }
+    }
+
+    preview?.let { image ->
+        val bitmap = remember(image) {
+            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(image.path, size)
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = maxOf(1, maxOf(size.outWidth, size.outHeight) / 1600)
+            }
+            BitmapFactory.decodeFile(image.path, options)?.asImageBitmap()
+        }
+        Dialog(onDismissRequest = { preview = null }) {
+            if (bitmap != null) {
+                Image(bitmap, contentDescription = "Foto", modifier = Modifier.fillMaxWidth().clickable { preview = null })
+            }
+        }
+    }
 
     val listState = rememberLazyListState()
     val messageCount = messages.size
@@ -338,7 +409,10 @@ fun SecretChatView(
                                     message = msg,
                                     isMine = isMine,
                                     selected = msg.id in selectedIds,
-                                    onClick = { if (selectedIds.isNotEmpty()) toggle() },
+                                    onClick = {
+                                        if (selectedIds.isNotEmpty()) toggle()
+                                        else Attachment.parse(msg.plaintext)?.let { open(it) }
+                                    },
                                     onLongPress = toggle
                                 )
                             }
@@ -372,6 +446,48 @@ fun SecretChatView(
                                 .weight(1f)
                                 .testTag("secret_message_input")
                         )
+
+                        Box {
+                            IconButton(onClick = { attachMenu = true }, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.Rounded.AttachFile, contentDescription = "Adjuntar")
+                            }
+                            DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Galería") },
+                                    onClick = {
+                                        attachMenu = false
+                                        vm.suppressNextAutoLock()
+                                        gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Documento u otro archivo") },
+                                    onClick = {
+                                        attachMenu = false
+                                        vm.suppressNextAutoLock()
+                                        documents.launch(arrayOf("*/*"))
+                                    }
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = {
+                                val photo = File(context.cacheDir, "adjuntos/foto_${System.currentTimeMillis()}.jpg")
+                                photo.parentFile?.mkdirs()
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photo)
+                                cameraUri = uri
+                                vm.suppressNextAutoLock()
+                                try {
+                                    camera.launch(uri)
+                                } catch (e: ActivityNotFoundException) {
+                                    vm.allowAutoLock()
+                                    vm.showFeedback("No se encontró una cámara.")
+                                }
+                            },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(Icons.Rounded.PhotoCamera, contentDescription = "Tomar foto")
+                        }
 
                         Surface(
                             shape = CircleShape,
@@ -493,7 +609,7 @@ private fun ChatBubble(
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
-                    text = message.plaintext,
+                    text = Attachment.parse(message.plaintext)?.let { "📎 ${it.name}\nToca para abrir" } ?: message.plaintext,
                     style = MaterialTheme.typography.bodyLarge,
                     color = Color(0xFFEFF4F1)
                 )
