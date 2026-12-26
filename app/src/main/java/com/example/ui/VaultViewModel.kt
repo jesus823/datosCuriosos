@@ -613,7 +613,7 @@ class VaultViewModel(
                     ivBase64 = encrypted.ivBase64,
                     coverFact = CuriousFactsCatalog.randomFact()
                 ).getOrThrow()
-                _feedbackMessage.value = "Archivo enviado."
+                _feedbackMessage.value = null
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
