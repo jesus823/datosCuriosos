@@ -2,6 +2,8 @@ package com.example
 
 import android.view.WindowManager
 import android.os.Build
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.SystemClock
 import android.content.Intent
 import android.os.Bundle
@@ -73,6 +75,9 @@ class MainActivity : ComponentActivity() {
 
     private var allowCapture = false
 
+    // Menús y diálogos del propio chat: quitan el foco sin que se haya salido de la app
+    var ownPopupOpen = false
+
     fun setCaptureAllowed(allowed: Boolean) {
         allowCapture = allowed
         applySecureFlag(secure = !allowed)
@@ -86,22 +91,38 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Al salir de la app se vuelve a ocultar, para que en recientes se vea negro
-    override fun onPause() {
+    // Pinta todo de negro en el mismo instante en que se empieza a salir
+    private fun hideNow() {
+        if (allowCapture) window.decorView.foreground = ColorDrawable(Color.BLACK)
         applySecureFlag(secure = true)
+    }
+
+    private fun showAgain() {
+        window.decorView.foreground = null
+        applySecureFlag(secure = !allowCapture)
+    }
+
+    override fun onUserLeaveHint() {
+        hideNow()
+        super.onUserLeaveHint()
+    }
+
+    override fun onPause() {
+        hideNow()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
-        applySecureFlag(secure = !allowCapture)
+        showAgain()
     }
 
-    // En Android 12 o anterior, recientes se detecta por la pérdida de foco
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            applySecureFlag(secure = !hasFocus || !allowCapture)
+        when {
+            hasFocus -> showAgain()
+            ownPopupOpen -> applySecureFlag(secure = true)
+            else -> hideNow()
         }
     }
 
