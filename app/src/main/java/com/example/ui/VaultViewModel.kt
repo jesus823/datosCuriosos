@@ -86,6 +86,7 @@ class VaultViewModel(
     private var messagesJob: Job? = null
     private var lastObservedCoverKey: String? = null
     private var initialSnapshotLoaded = false
+    private var skipNextAutoLock = false
 
     val likedFactIds: StateFlow<Set<String>> = cryptoManager.likedFactIdsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptySet())
@@ -309,6 +310,23 @@ class VaultViewModel(
         _feedbackMessage.value = null
     }
 
+    fun showFeedback(message: String) {
+        _feedbackMessage.value = message
+    }
+
+    fun suppressNextAutoLock() {
+        skipNextAutoLock = true
+    }
+
+    fun shouldAutoLockOnStop(): Boolean {
+        return if (skipNextAutoLock) {
+            skipNextAutoLock = false
+            false
+        } else {
+            true
+        }
+    }
+
     fun unlockSecretVault() {
         _isVaultUnlocked.value = true
         _hasNewCoverBanner.value = false
@@ -377,7 +395,11 @@ class VaultViewModel(
         }
     }
 
-    fun pairWithCode(rawCode: String, onPaired: () -> Unit = {}) {
+    fun pairWithCode(
+        rawCode: String,
+        openImmediately: Boolean = true,
+        onPaired: () -> Unit = {}
+    ) {
         val currentProfile = _profile.value ?: run {
             _feedbackMessage.value = "Espera un momento mientras se sincroniza tu clave."
             return
@@ -386,12 +408,18 @@ class VaultViewModel(
             _isPairing.value = true
             repository.pairByInviteCode(rawCode, currentProfile)
                 .onSuccess { pairing ->
-                    _feedbackMessage.value = "Conectado con ${pairing.peerName} (E2EE listo)."
-                    openConversation(pairing.conversation)
+                    _feedbackMessage.value = if (openImmediately) {
+                        "Conectado con ${pairing.peerName} (E2EE listo)."
+                    } else {
+                        "Contacto vinculado correctamente."
+                    }
+                    if (openImmediately) {
+                        openConversation(pairing.conversation)
+                    }
                     onPaired()
                 }
                 .onFailure { err ->
-                    _feedbackMessage.value = err.message ?: "No se pudo vincular el código."
+                    _feedbackMessage.value = err.message ?: "No se pudo vincular el QR."
                 }
             _isPairing.value = false
         }

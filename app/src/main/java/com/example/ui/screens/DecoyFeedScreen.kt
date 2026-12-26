@@ -1,10 +1,6 @@
 package com.example.ui.screens
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,13 +43,15 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -98,7 +97,10 @@ import com.example.data.CuriousFact
 import com.example.data.CuriousFactsCatalog
 import com.example.data.UserProfile
 import com.example.notifications.DecoyNotificationHelper
+import com.example.qr.QrPairingHelper
 import com.example.ui.components.AppUpdateCard
+import com.example.ui.components.MyQrDialog
+import com.example.ui.components.QrCodeImage
 import com.example.ui.components.SecretThumbButton
 import com.example.updates.UpdateCheckResult
 
@@ -126,6 +128,9 @@ fun DecoyFeedScreen(
     onCheckUpdates: () -> Unit,
     onDownloadAndInstall: (String, String, String, String) -> Unit,
     onInstallReady: (String, String, String, String) -> Unit,
+    onPairByCodeSilent: (String) -> Unit,
+    onScanStarted: () -> Unit,
+    onShowFeedback: (String) -> Unit,
     onDismissBanner: () -> Unit,
     onSecretUnlock: () -> Unit,
     onClearFeedback: () -> Unit,
@@ -272,9 +277,13 @@ fun DecoyFeedScreen(
                                     onTestNotification()
                                 }
                             },
-                            onCopyInviteCode = { code ->
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("Código DatoDía", code))
+                            onScanQr = {
+                                onScanStarted()
+                                QrPairingHelper.startQrScan(
+                                    context = context,
+                                    onCodeScanned = onPairByCodeSilent,
+                                    onError = onShowFeedback
+                                )
                             },
                             updateCheckResult = updateCheckResult,
                             onCheckUpdates = onCheckUpdates,
@@ -667,14 +676,14 @@ private fun ProfileContent(
     notificationsEnabled: Boolean,
     onToggleNotifications: (Boolean) -> Unit,
     onTestNotification: () -> Unit,
-    onCopyInviteCode: (String) -> Unit,
+    onScanQr: () -> Unit,
     updateCheckResult: UpdateCheckResult,
     onCheckUpdates: () -> Unit,
     onDownloadAndInstall: (String, String, String, String) -> Unit,
     onInstallReady: (String, String, String, String) -> Unit,
     onSignOut: () -> Unit
 ) {
-    var copied by remember { mutableStateOf(false) }
+    var showMyQrDialog by remember { mutableStateOf(false) }
     var showGestureHint by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -785,52 +794,77 @@ private fun ProfileContent(
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
+                Row(
                     modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text(
-                        text = "Código de lector",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                    QrCodeImage(
+                        inviteCode = profile?.inviteCode ?: "...",
+                        size = 92.dp,
+                        contentDescription = "Mi código QR de DatoDía",
+                        modifier = Modifier.clickable { showMyQrDialog = true }
                     )
-                    Text(
-                        text = "Comparte este código con amigos para recomendarse curiosidades del día.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = profile?.inviteCode ?: "Sincronizando...",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            text = "Conectar por QR",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        IconButton(
-                            onClick = {
-                                val code = profile?.inviteCode ?: return@IconButton
-                                onCopyInviteCode(code)
-                                copied = true
-                            },
-                            modifier = Modifier.testTag("copy_invite_code_button")
-                        ) {
-                            Icon(
-                                imageVector = if (copied) Icons.Rounded.CheckCircle else Icons.Rounded.ContentCopy,
-                                contentDescription = "Copiar código",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+                        Text(
+                            text = "Escanea el QR de otro celular DatoDía o amplía el tuyo.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onScanQr,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("config_scan_qr_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.QrCodeScanner,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Escanear")
+                            }
+                            OutlinedButton(
+                                onClick = { showMyQrDialog = true },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("config_show_qr_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.QrCode2,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Ver")
+                            }
                         }
                     }
                 }
+            }
+        }
+
+        if (showMyQrDialog) {
+            item {
+                MyQrDialog(
+                    title = "Mi código QR",
+                    subtitle = "Escanea este código desde otro dispositivo DatoDía.",
+                    inviteCode = profile?.inviteCode ?: "...",
+                    onDismiss = { showMyQrDialog = false }
+                )
             }
         }
 

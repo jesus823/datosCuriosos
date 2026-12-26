@@ -177,7 +177,9 @@ private fun AuthenticatedHost(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                viewModel.lockAndDisguise()
+                if (viewModel.shouldAutoLockOnStop()) {
+                    viewModel.lockAndDisguise()
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -202,7 +204,11 @@ private fun AuthenticatedHost(
                 onOpenConversation = viewModel::openConversation,
                 onCloseConversation = viewModel::closeActiveConversation,
                 onOpenSelfVault = viewModel::openSelfTestVault,
-                onPairByCode = viewModel::pairWithCode,
+                onPairByCode = { code, onPaired ->
+                    viewModel.pairWithCode(rawCode = code, openImmediately = true, onPaired = onPaired)
+                },
+                onScanStarted = viewModel::suppressNextAutoLock,
+                onShowFeedback = viewModel::showFeedback,
                 onSendMessage = viewModel::sendSecretMessage,
                 onDeleteMessage = viewModel::deleteMessage,
                 onUpdatePassphrase = viewModel::updateCustomPassphrase,
@@ -232,6 +238,11 @@ private fun AuthenticatedHost(
                 onCheckUpdates = viewModel::checkForAppUpdates,
                 onDownloadAndInstall = viewModel::startInAppUpdate,
                 onInstallReady = viewModel::installDownloadedUpdate,
+                onPairByCodeSilent = { code ->
+                    viewModel.pairWithCode(rawCode = code, openImmediately = false)
+                },
+                onScanStarted = viewModel::suppressNextAutoLock,
+                onShowFeedback = viewModel::showFeedback,
                 onDismissBanner = viewModel::dismissBanner,
                 onSecretUnlock = viewModel::unlockSecretVault,
                 onClearFeedback = viewModel::clearFeedback,

@@ -1,5 +1,9 @@
 # Historial de versiones — DatoDía
 
+## Versión 1.12 (versionCode 13)
+- Se reemplazó el enlace manual de códigos por **escaneo y código QR directo** usando Google Code Scanner (sin pedir permiso de cámara en la app) y ZXing para generar tu propio QR al instante.
+- Disponible tanto en **Sala privada** (escanea y abre el chat cifrado de inmediato) como en **Config** (vinculación discreta sin salir del disfraz).
+
 ## Versión 1.11 (versionCode 12)
 - Se eliminó el botón/ícono de compartir en redes tanto en la tarjeta principal como en la vista de detalle de cada dato curioso.
 
