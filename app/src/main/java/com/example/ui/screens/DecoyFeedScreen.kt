@@ -897,14 +897,6 @@ private fun ProfileContent(
                             }
                         )
                     }
-                    OutlinedButton(
-                        onClick = onTestNotification,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("test_notification_button")
-                    ) {
-                        Text("Probar notificación de dato curioso")
-                    }
                 }
             }
         }
