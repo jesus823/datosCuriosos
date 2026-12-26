@@ -230,6 +230,8 @@ private fun AuthenticatedHost(
                 onToggleNotifications = viewModel::setNotificationsEnabled,
                 onTestNotification = viewModel::triggerTestDecoyNotification,
                 onCheckUpdates = viewModel::checkForAppUpdates,
+                onDownloadAndInstall = viewModel::startInAppUpdate,
+                onInstallReady = viewModel::installDownloadedUpdate,
                 onDismissBanner = viewModel::dismissBanner,
                 onSecretUnlock = viewModel::unlockSecretVault,
                 onClearFeedback = viewModel::clearFeedback,

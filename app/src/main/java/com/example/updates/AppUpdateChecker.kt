@@ -1,9 +1,17 @@
 package com.example.updates
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -19,14 +27,44 @@ sealed interface UpdateCheckResult {
         val releaseUrl: String,
         val apkDownloadUrl: String?
     ) : UpdateCheckResult
+    data class Downloading(
+        val remoteVersion: String,
+        val progressPercent: Int,
+        val downloadedMb: Float,
+        val totalMb: Float
+    ) : UpdateCheckResult
+    data class ReadyToInstall(
+        val remoteVersion: String,
+        val apkFilePath: String,
+        val releaseNotes: String,
+        val releaseUrl: String,
+        val statusNote: String? = null
+    ) : UpdateCheckResult
     data class Error(val message: String) : UpdateCheckResult
+}
+
+sealed interface InstallLaunchResult {
+    data object Launched : InstallLaunchResult
+    data object PermissionRequested : InstallLaunchResult
+    data class Failed(val message: String) : InstallLaunchResult
 }
 
 object AppUpdateChecker {
     const val FIXED_REPO_SLUG = "jesus823/datosCuriosos"
     private val repoPattern = Regex("^[A-Za-z0-9_.-]{1,64}/[A-Za-z0-9_.-]{1,100}$")
-    private const val TIMEOUT_MS = 8000
+    private val allowedDownloadHosts = setOf(
+        "github.com",
+        "www.github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com"
+    )
+    private const val TIMEOUT_MS = 10_000
+    private const val DOWNLOAD_TIMEOUT_MS = 30_000
     private const val MAX_RESPONSE_BYTES = 65_536
+    private const val MAX_APK_BYTES = 150L * 1024L * 1024L
+    private const val MAX_REDIRECTS = 5
+    private const val UPDATES_CACHE_DIR = "updates"
+    private const val UPDATE_APK_NAME = "DatoDia-update.apk"
 
     suspend fun checkLatestRelease(
         currentVersionName: String,
@@ -35,7 +73,7 @@ object AppUpdateChecker {
         val cleanSlug = repoSlug.trim().removePrefix("https://github.com/").removeSuffix("/").removeSuffix(".git")
         if (!repoPattern.matches(cleanSlug)) {
             return@withContext UpdateCheckResult.Error(
-                "Ingresa el repositorio en formato usuario/repositorio (sin enlaces)."
+                "Repositorio de actualizaciones inválido."
             )
         }
 
@@ -77,6 +115,152 @@ object AppUpdateChecker {
         }
     }
 
+    fun cleanupCachedUpdates(context: Context) {
+        runCatching {
+            val dir = File(context.cacheDir, UPDATES_CACHE_DIR)
+            if (dir.exists()) {
+                dir.listFiles()?.forEach { file ->
+                    file.delete()
+                }
+            }
+        }
+    }
+
+    suspend fun downloadApkToCache(
+        context: Context,
+        apkUrl: String,
+        currentVersionName: String,
+        onProgress: (percent: Int, downloadedMb: Float, totalMb: Float) -> Unit
+    ): Result<File> = withContext(Dispatchers.IO) {
+        val initialSafe = sanitizeDownloadUrl(apkUrl)
+            ?: return@withContext Result.failure(IllegalArgumentException("URL de descarga no válida."))
+
+        cleanupCachedUpdates(context)
+        val updatesDir = File(context.cacheDir, UPDATES_CACHE_DIR).apply { mkdirs() }
+        val targetFile = File(updatesDir, UPDATE_APK_NAME)
+        val tempFile = File(updatesDir, "$UPDATE_APK_NAME.part")
+
+        var currentUrl = initialSafe
+        var connection: HttpURLConnection? = null
+        try {
+            var responseCode: Int
+            var redirectCount = 0
+            while (true) {
+                connection?.disconnect()
+                connection = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = DOWNLOAD_TIMEOUT_MS
+                    readTimeout = DOWNLOAD_TIMEOUT_MS
+                    instanceFollowRedirects = false
+                    setRequestProperty("Accept", "application/octet-stream")
+                    setRequestProperty("User-Agent", "DatoDia-Android/$currentVersionName")
+                }
+                responseCode = connection.responseCode
+                if (responseCode in listOf(301, 302, 303, 307, 308)) {
+                    val location = connection.getHeaderField("Location")
+                        ?: return@withContext Result.failure(IllegalStateException("Redirección sin destino."))
+                    val resolved = URI(currentUrl).resolve(location).toString()
+                    currentUrl = sanitizeDownloadUrl(resolved)
+                        ?: return@withContext Result.failure(SecurityException("Dominio de descarga no autorizado."))
+                    redirectCount++
+                    if (redirectCount > MAX_REDIRECTS) {
+                        return@withContext Result.failure(IllegalStateException("Demasiadas redirecciones al descargar."))
+                    }
+                    continue
+                }
+                break
+            }
+
+            if (responseCode != HttpURLConnection.HTTP_OK) {
+                return@withContext Result.failure(
+                    IllegalStateException("No se pudo descargar el APK (HTTP $responseCode).")
+                )
+            }
+
+            val totalBytes = connection.contentLengthLong
+            if (totalBytes > MAX_APK_BYTES) {
+                return@withContext Result.failure(
+                    IllegalStateException("El archivo de actualización excede el tamaño máximo permitido.")
+                )
+            }
+
+            var downloadedBytes = 0L
+            var lastPercent = -1
+            connection.inputStream.use { input ->
+                FileOutputStream(tempFile).use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        downloadedBytes += read
+                        if (downloadedBytes > MAX_APK_BYTES) {
+                            throw IllegalStateException("El archivo excede el límite permitido.")
+                        }
+                        output.write(buffer, 0, read)
+                        val percent = if (totalBytes > 0L) {
+                            ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                        } else {
+                            0
+                        }
+                        if (percent != lastPercent || totalBytes <= 0L) {
+                            lastPercent = percent
+                            val dlMb = downloadedBytes / (1024f * 1024f)
+                            val totMb = if (totalBytes > 0L) totalBytes / (1024f * 1024f) else 0f
+                            onProgress(percent, dlMb, totMb)
+                        }
+                    }
+                }
+            }
+
+            if (targetFile.exists()) targetFile.delete()
+            if (!tempFile.renameTo(targetFile)) {
+                tempFile.copyTo(targetFile, overwrite = true)
+                tempFile.delete()
+            }
+            Result.success(targetFile)
+        } catch (e: Exception) {
+            tempFile.delete()
+            Result.failure(e)
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    fun launchApkInstaller(context: Context, apkFile: File): InstallLaunchResult {
+        if (!apkFile.exists()) {
+            return InstallLaunchResult.Failed("El archivo temporal ya no existe. Descárgalo de nuevo.")
+        }
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                !context.packageManager.canRequestPackageInstalls()
+            ) {
+                val settingsIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(settingsIntent)
+                return InstallLaunchResult.PermissionRequested
+            }
+
+            val apkUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(installIntent)
+            InstallLaunchResult.Launched
+        } catch (_: Exception) {
+            InstallLaunchResult.Failed("No pudimos abrir el instalador de Android en este dispositivo.")
+        }
+    }
+
     private fun checkMainBranchVersion(
         owner: String,
         repo: String,
@@ -109,7 +293,7 @@ object AppUpdateChecker {
                     UpdateCheckResult.UpdateAvailable(
                         currentVersion = localVersion,
                         remoteVersion = remoteVersion,
-                        releaseNotes = "Hay una nueva versión ($remoteVersion) en GitHub. Abre Releases para ver o descargar el APK cuando termine de compilarse.",
+                        releaseNotes = "Hay una nueva versión ($remoteVersion) en GitHub. Cuando termine de compilarse el Release podrás actualizarla aquí mismo.",
                         releaseUrl = "https://github.com/$owner/$repo/releases",
                         apkDownloadUrl = null
                     )
@@ -205,6 +389,21 @@ object AppUpdateChecker {
             val scheme = uri.scheme?.lowercase()
             val host = uri.host?.lowercase()
             if (scheme == "https" && (host == "github.com" || host == "www.github.com")) {
+                uri.toString()
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun sanitizeDownloadUrl(rawUrl: String): String? {
+        return try {
+            val uri = URI(rawUrl.trim())
+            val scheme = uri.scheme?.lowercase()
+            val host = uri.host?.lowercase()
+            if (scheme == "https" && host in allowedDownloadHosts) {
                 uri.toString()
             } else {
                 null

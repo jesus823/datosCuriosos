@@ -17,7 +17,9 @@ import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.notifications.DecoyNotificationHelper
 import com.example.updates.AppUpdateChecker
+import com.example.updates.InstallLaunchResult
 import com.example.updates.UpdateCheckResult
+import java.io.File
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -114,6 +116,7 @@ class VaultViewModel(
 
     init {
         viewModelScope.launch {
+            AppUpdateChecker.cleanupCachedUpdates(appContext)
             val keys = cryptoManager.getOrCreateIdentityKeys(currentUserId)
             _identityKeys.value = keys
             val result = repository.ensureUserProfile(
@@ -216,6 +219,82 @@ class VaultViewModel(
                 currentVersionName = BuildConfig.VERSION_NAME
             )
             _updateCheckResult.value = result
+        }
+    }
+
+    fun startInAppUpdate(
+        apkUrl: String,
+        remoteVersion: String,
+        releaseNotes: String,
+        releaseUrl: String
+    ) {
+        viewModelScope.launch {
+            _updateCheckResult.value = UpdateCheckResult.Downloading(
+                remoteVersion = remoteVersion,
+                progressPercent = 0,
+                downloadedMb = 0f,
+                totalMb = 0f
+            )
+            val downloadResult = AppUpdateChecker.downloadApkToCache(
+                context = appContext,
+                apkUrl = apkUrl,
+                currentVersionName = BuildConfig.VERSION_NAME,
+                onProgress = { percent, dlMb, totalMb ->
+                    _updateCheckResult.value = UpdateCheckResult.Downloading(
+                        remoteVersion = remoteVersion,
+                        progressPercent = percent,
+                        downloadedMb = dlMb,
+                        totalMb = totalMb
+                    )
+                }
+            )
+            downloadResult.onSuccess { apkFile ->
+                launchOrShowReady(apkFile, remoteVersion, releaseNotes, releaseUrl)
+            }.onFailure { err ->
+                _updateCheckResult.value = UpdateCheckResult.Error(
+                    err.message ?: "No se pudo descargar la actualización."
+                )
+            }
+        }
+    }
+
+    fun installDownloadedUpdate(
+        apkFilePath: String,
+        remoteVersion: String,
+        releaseNotes: String,
+        releaseUrl: String
+    ) {
+        launchOrShowReady(File(apkFilePath), remoteVersion, releaseNotes, releaseUrl)
+    }
+
+    private fun launchOrShowReady(
+        apkFile: File,
+        remoteVersion: String,
+        releaseNotes: String,
+        releaseUrl: String
+    ) {
+        when (val result = AppUpdateChecker.launchApkInstaller(appContext, apkFile)) {
+            InstallLaunchResult.Launched -> {
+                _updateCheckResult.value = UpdateCheckResult.ReadyToInstall(
+                    remoteVersion = remoteVersion,
+                    apkFilePath = apkFile.absolutePath,
+                    releaseNotes = releaseNotes,
+                    releaseUrl = releaseUrl,
+                    statusNote = "Instalador abierto. El archivo temporal se borrará automáticamente al abrir la nueva versión."
+                )
+            }
+            InstallLaunchResult.PermissionRequested -> {
+                _updateCheckResult.value = UpdateCheckResult.ReadyToInstall(
+                    remoteVersion = remoteVersion,
+                    apkFilePath = apkFile.absolutePath,
+                    releaseNotes = releaseNotes,
+                    releaseUrl = releaseUrl,
+                    statusNote = "Activa «Instalar apps desconocidas» para DatoDía en Ajustes, regresa aquí y pulsa «Instalar ahora»."
+                )
+            }
+            is InstallLaunchResult.Failed -> {
+                _updateCheckResult.value = UpdateCheckResult.Error(result.message)
+            }
         }
     }
 

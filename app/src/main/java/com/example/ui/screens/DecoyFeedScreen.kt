@@ -125,6 +125,8 @@ fun DecoyFeedScreen(
     onToggleNotifications: (Boolean) -> Unit,
     onTestNotification: () -> Unit,
     onCheckUpdates: () -> Unit,
+    onDownloadAndInstall: (String, String, String, String) -> Unit,
+    onInstallReady: (String, String, String, String) -> Unit,
     onDismissBanner: () -> Unit,
     onSecretUnlock: () -> Unit,
     onClearFeedback: () -> Unit,
@@ -278,6 +280,8 @@ fun DecoyFeedScreen(
                             },
                             updateCheckResult = updateCheckResult,
                             onCheckUpdates = onCheckUpdates,
+                            onDownloadAndInstall = onDownloadAndInstall,
+                            onInstallReady = onInstallReady,
                             onSignOut = onSignOut
                         )
                     }
@@ -682,6 +686,8 @@ private fun ProfileContent(
     onCopyInviteCode: (String) -> Unit,
     updateCheckResult: UpdateCheckResult,
     onCheckUpdates: () -> Unit,
+    onDownloadAndInstall: (String, String, String, String) -> Unit,
+    onInstallReady: (String, String, String, String) -> Unit,
     onSignOut: () -> Unit
 ) {
     var copied by remember { mutableStateOf(false) }
@@ -903,7 +909,9 @@ private fun ProfileContent(
         item {
             AppUpdateCard(
                 updateResult = updateCheckResult,
-                onCheckUpdates = onCheckUpdates
+                onCheckUpdates = onCheckUpdates,
+                onDownloadAndInstall = onDownloadAndInstall,
+                onInstallReady = onInstallReady
             )
         }
 
