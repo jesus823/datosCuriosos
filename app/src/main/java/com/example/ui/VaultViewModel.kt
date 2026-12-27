@@ -124,6 +124,7 @@ class VaultViewModel(
 
     fun deleteConversation(conversation: Conversation) {
         clearPending(conversation.id)
+        forgetSentMessage(conversation.id)
         val cutoff = conversation.lastMessageAt?.toDate()?.time ?: System.currentTimeMillis()
         hiddenPrefs.edit().putLong(conversation.id, cutoff).apply()
         _hiddenChats.value = _hiddenChats.value + (conversation.id to cutoff)
@@ -530,49 +531,62 @@ class VaultViewModel(
     private val _quickReplyStatus = MutableStateFlow(QuickReplyStatus.IDLE)
     val quickReplyStatus: StateFlow<QuickReplyStatus> = _quickReplyStatus.asStateFlow()
 
-    private var quickReplyJob: Job? = null
     private var lastQuickReplyAtMillis = 0L
 
-    // Mensaje que sigue la carita; se guarda para que no se pierda al cerrar la app
-    private val facePrefs = appContext.getSharedPreferences("face_status_$currentUserId", Context.MODE_PRIVATE)
+    // La carita resume todos los chats: chat -> último mensaje mío que aún no leen.
+    // Se guarda para que no se pierda al cerrar la app.
+    private val facePrefs = appContext.getSharedPreferences("face_pending_$currentUserId", Context.MODE_PRIVATE)
+    private val faceJobs = mutableMapOf<String, Job>()
 
     init {
-        val conversationId = facePrefs.getString("conversation", null)
-        val messageId = facePrefs.getString("message", null)
-        if (conversationId != null && messageId != null) {
-            if (facePrefs.getBoolean("read", false)) {
-                _quickReplyStatus.value = QuickReplyStatus.READ
-            } else {
-                trackSentMessage(conversationId, messageId)
-            }
+        facePrefs.all.forEach { (conversationId, value) ->
+            if (value is String) watchSentMessage(conversationId, value)
+        }
+        refreshFace()
+    }
+
+    private fun refreshFace() {
+        val saved = facePrefs.all
+        _quickReplyStatus.value = when {
+            // Basta con que uno no haya leído para seguir esperando
+            saved.values.any { it is String } -> QuickReplyStatus.SENT
+            saved[FACE_READ_KEY] == true -> QuickReplyStatus.READ
+            else -> QuickReplyStatus.IDLE
         }
     }
 
     private fun trackSentMessage(conversationId: String, messageId: String) {
-        quickReplyJob?.cancel()
-        facePrefs.edit()
-            .putString("conversation", conversationId)
-            .putString("message", messageId)
-            .putBoolean("read", false)
-            .apply()
-        // Esperando a que la otra persona lo lea
-        _quickReplyStatus.value = QuickReplyStatus.SENT
-        quickReplyJob = viewModelScope.launch {
+        facePrefs.edit().putString(conversationId, messageId).apply()
+        watchSentMessage(conversationId, messageId)
+        refreshFace()
+    }
+
+    private fun watchSentMessage(conversationId: String, messageId: String) {
+        faceJobs.remove(conversationId)?.cancel()
+        faceJobs[conversationId] = viewModelScope.launch {
             repository.observeMessages(conversationId, currentUserId)
                 .filter { list -> list.any { it.id == messageId && it.readByPeer } }
                 .take(1)
                 .catch { error -> Log.w(TAG, "Message status error", error) }
                 .collect {
-                    facePrefs.edit().putBoolean("read", true).apply()
-                    _quickReplyStatus.value = QuickReplyStatus.READ
+                    facePrefs.edit().remove(conversationId).putBoolean(FACE_READ_KEY, true).apply()
+                    refreshFace()
                 }
         }
     }
 
+    // El mensaje o el chat se borró: ya no se espera esa lectura
+    private fun forgetSentMessage(conversationId: String) {
+        faceJobs.remove(conversationId)?.cancel()
+        facePrefs.edit().remove(conversationId).apply()
+        refreshFace()
+    }
+
     private fun resetFace() {
-        quickReplyJob?.cancel()
+        faceJobs.values.forEach { it.cancel() }
+        faceJobs.clear()
         facePrefs.edit().clear().apply()
-        _quickReplyStatus.value = QuickReplyStatus.IDLE
+        refreshFace()
     }
 
     fun sendQuickBusyReply(reset: Boolean) {
@@ -596,7 +610,6 @@ class VaultViewModel(
             ?: return
 
         lastQuickReplyAtMillis = now
-        resetFace()
         viewModelScope.launch {
             val savedPass = cryptoManager.getCustomPassphrase(currentUserId, target.id)
             val secretKey = buildSecretKey(target, savedPass)
@@ -698,7 +711,7 @@ class VaultViewModel(
 
     fun deleteMessage(messageId: String) {
         val conv = _activeConversation.value ?: return
-        if (messageId == facePrefs.getString("message", null)) resetFace()
+        if (messageId == facePrefs.getString(conv.id, null)) forgetSentMessage(conv.id)
         val file = (_messagesState.value as? UiState.Success)?.data
             ?.firstOrNull { it.id == messageId }
             ?.let { Attachment.parse(it.plaintext) }
@@ -789,6 +802,7 @@ class VaultViewModel(
     private companion object {
         const val TAG = "VaultVM"
         const val STOP_TIMEOUT_MILLIS = 5000L
+        const val FACE_READ_KEY = "__leido__"
         const val QUICK_BUSY_MESSAGE = "ahora respondo, no puedo en este momento"
         const val QUICK_REPLY_COOLDOWN_MILLIS = 2000L
     }
