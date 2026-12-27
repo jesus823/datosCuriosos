@@ -134,7 +134,13 @@ object DecoyNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        // La app y el cartero pueden avisar casi a la vez: que suene una sola vez
+        val now = System.currentTimeMillis()
+        val justAlerted = now - prefs(context).getLong("last_alert", 0L) < 15_000L
+        prefs(context).edit().putLong("last_alert", now).apply()
+
         val notification = NotificationCompat.Builder(context, channelId(context))
+            .setOnlyAlertOnce(justAlerted)
             .setSmallIcon(R.drawable.ic_stat_curiosity)
             .setContentTitle("Recibiste un dato curioso · ${fact.category}")
             .setContentText(fact.title)
