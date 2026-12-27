@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import com.example.R
 import com.example.crypto.VaultCryptoManager
+import com.example.notifications.PushAvisos
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -338,6 +339,9 @@ class MessagingRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+
+            // Timbre en el celular de la otra persona
+            PushAvisos.notifyPeer(conversation.id)
 
             Result.success(messageId)
         } catch (e: CancellationException) {
