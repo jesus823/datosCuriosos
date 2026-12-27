@@ -567,7 +567,6 @@ private fun ConversationRow(
     onLongClick: () -> Unit,
     onAvatarClick: () -> Unit
 ) {
-    val coverFact = CuriousFactsCatalog.factById(conversation.lastCoverFactId)
     val peerName = conversation.otherName(myUid)
     val timeLabel = remember(conversation.lastMessageAt) {
         val millis = conversation.lastMessageAt?.toDate()?.time
@@ -616,24 +615,6 @@ private fun ConversationRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = "Disfraz actual: ${coverFact.category}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
             if (hasUnread) {
                 Surface(
