@@ -17,6 +17,7 @@ import com.example.data.MessagingRepository
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.notifications.DecoyNotificationHelper
+import com.example.notifications.PushAvisos
 import com.example.updates.AppUpdateChecker
 import com.example.updates.InstallLaunchResult
 import com.example.updates.UpdateCheckResult
@@ -180,6 +181,7 @@ class VaultViewModel(
             )
 
     init {
+        PushAvisos.subscribe(currentUserId)
         // Un dato nuevo cada vez que se abre la app
         nextRandomFact()
         // Borra copias descifradas de sesiones anteriores
